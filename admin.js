@@ -16089,8 +16089,10 @@ function calcularEstoque(extra) {
     if (!itens.length) return res;
     const mapa = mapaProdutosEst();
     const inicioDe = {};
+    const cont = {}; estPrepararHist();
     itens.forEach(it => {
-        res.porItem[it.id] = { base: baseItemEst(it), entregues: 0, reservado: 0, pedidos: [], fisico: 0, disponivel: 0 };
+        const ct = cont[it.id] = estContagem(it.id);
+        res.porItem[it.id] = { base: ct.base, entregues: 0, reservado: 0, pedidos: [], fisico: 0, disponivel: 0 };
         inicioDe[it.id] = it.inicio ? parseDataBR(isoParaBREst(it.inicio)) : null;
     });
     let pedidos = (window.todosPedidos || []).filter(p => !isPedidoExcluidoPainel(p));
@@ -16098,19 +16100,25 @@ function calcularEstoque(extra) {
     const ativos = [];
     pedidos.forEach(p => {
         const st = normalizarStatusPedidoFluxo(p.Status_do_Pedido);
-        if (st === 'Cancelado') return;
+        const saiu = estSaiu(st), cancelado = st === 'Cancelado';
         const data = parseDataBR(p.Data_Entrega);
         const linhas = linhasDoPedidoEst(p).map(l => {
             const todos = vinculosDaLinhaEst(l, mapa).filter(v => res.porItem[v.itemId]);
             const vs = todos.filter(v => data && !(inicioDe[v.itemId] && data < inicioDe[v.itemId]));
             return { ...l, temVinculo: todos.length > 0, vs };
         });
+        // Já tinha saído na última contagem do item? Então a contagem já considera isso e ele não desconta de novo.
+        linhas.forEach(l => l.vs.forEach(v => {
+            const ct = cont[v.itemId], uso = l.qtd * v.consumo, et = ct.T ? estEtapaEm(p, ct.T) : '';
+            res.porItem[v.itemId].entregues += (saiu ? uso : 0) - (estSaiu(et) ? uso : 0) + (ct.antiga && et === 'Entregue' ? uso : 0);
+        }));
+        if (cancelado) return;
         if (!linhas.some(l => l.vs.length)) {
-            if (linhas.some(l => l.temVinculo) && st !== 'Entregue') res.porPedido[p.ID_do_Pedido] = { falta: 0, nLinhas: linhas.length, linhas: Object.fromEntries(linhas.map(l => [l.ref, l.temVinculo ? { naoConta: true } : { fora: true }])), naoConta: true };
+            if (linhas.some(l => l.temVinculo) && !saiu) res.porPedido[p.ID_do_Pedido] = { falta: 0, nLinhas: linhas.length, linhas: Object.fromEntries(linhas.map(l => [l.ref, l.temVinculo ? { naoConta: true } : { fora: true }])), naoConta: true };
             return;
         }
-        if (st === 'Entregue') {
-            linhas.forEach(l => l.vs.forEach(v => { const r = res.porItem[v.itemId]; const uso = l.qtd * v.consumo; r.entregues += uso; r.pedidos.push({ p, nome: l.nome, qtd: l.qtd, uso, entregue: true }); }));
+        if (saiu) {
+            linhas.forEach(l => l.vs.forEach(v => { const r = res.porItem[v.itemId]; const uso = l.qtd * v.consumo; r.pedidos.push({ p, nome: l.nome, qtd: l.qtd, uso, entregue: true }); }));
             return;
         }
         ativos.push({ p, linhas, data: data ? data.getTime() : 0, hora: parseHorario(p.Horario_Entrega) });
@@ -16410,7 +16418,7 @@ window.abrirComoFuncionaEstoque = function() {
         <p><b>Item do estoque</b> é o que vocês produzem: pode ser o próprio doce (<i>Beijinho</i>) ou uma massa usada por vários itens (<i>massa de chocolate preto</i>, <i>massa de canudinho</i>).</p>
         <p><b>Pelo peso:</b> vocês lançam em gramas. Cada item do cardápio diz quanto usa: brigadeiro 12 g, bem-casado 7 g de preto + 7 g de branco.</p>
         <p><b>Por unidade:</b> vocês lançam unidades. Ex.: massa de canudinho, e cada sabor de canudinho usa 1.</p>
-        <p><b>Pedidos e orçamentos salvos</b> reservam o que usam. <b>Entregue</b> sai do estoque. <b>Cancelado</b> não conta.</p>
+        <p><b>Pedidos e orçamentos salvos</b> reservam o que usam. Em <b>Retirada</b> ou <b>Entregue</b>, o que ele usa já saiu do estoque. <b>Cancelado</b> não conta.</p>
         <p><b>Quando falta</b>, o aviso (⚠ −5) aparece nos pedidos de entrega mais tarde. Lançou a produção, o aviso vira ✓ sozinho.</p>
         <p>O site dos clientes não muda: o estoque só avisa vocês.</p></div>
         <div class="est-bts um"><button type="button" class="btn btn-primary" onclick="window.closeModal('modal-est-ajuda')">Entendi</button></div>`, 520);
@@ -16466,7 +16474,7 @@ window.salvarFormItemEstoque = async function() {
             const dados = { nome, tipo: f.tipo };
             if (f.tipoOriginal && f.tipo !== f.tipoOriginal) {
                 const base = baseItemEst(it);
-                if (Math.abs(base) > 1e-9) await addDoc(collection(db, EST_LANC), { itemId: it.id, qtd: -base, tipo: 'ajuste', data: hojeISOEst(), obs: `Mudou para ${f.tipo === 'peso' ? 'pelo peso' : 'por unidade'}`, criadoEm: Date.now() });
+                if (Math.abs(base) > 1e-9) await addDoc(collection(db, EST_LANC), { itemId: it.id, qtd: -base, tipo: 'ajuste', data: hojeISOEst(), obs: `Mudou para ${f.tipo === 'peso' ? 'pelo peso' : 'por unidade'}`, contado: 0, criadoEm: Date.now() });
                 const vs = f.tipo === 'unidade' ? vinculosEst(it).map(v => ({ ...v, consumo: 1 })) : [];
                 Object.assign(dados, { vinculos: vs, produtos: vs.map(v => v.produtoId), pesoUnidade: deleteField(), nomesProdutos: deleteField() });
             }
@@ -16475,7 +16483,7 @@ window.salvarFormItemEstoque = async function() {
         } else {
             const inicial = numEstSimples(document.getElementById('est-form-inicial')?.value);
             const ref = await addDoc(collection(db, EST_ITENS), { nome, tipo: f.tipo, vinculos: [], produtos: [], inicio: hojeISOEst(), criadoEm: Date.now() });
-            if (inicial > 0) await addDoc(collection(db, EST_LANC), { itemId: ref.id, qtd: inicial, tipo: 'producao', data: hojeISOEst(), obs: 'Estoque inicial', criadoEm: Date.now() });
+            if (inicial > 0) await addDoc(collection(db, EST_LANC), { itemId: ref.id, qtd: inicial, tipo: 'producao', data: hojeISOEst(), obs: 'Estoque inicial', contado: inicial, criadoEm: Date.now() });
             window.showToast('Item adicionado ao estoque!');
         }
         window.closeModal('modal-est-item');
@@ -16639,12 +16647,13 @@ window.atualizarLancarProducao = function(trocouItem) {
     const v = numEstSimples(document.getElementById('est-l-qtd')?.value);
     const base = it.tipo === 'peso' && sel?.value === 'kg' ? v * 1000 : v;
     const r = window.__estCalc?.porItem?.[it.id] || {};
-    const agora = (r.fisico || 0) - (ed && ed.itemId === it.id ? (Number(ed.qtd) || 0) : 0);
+    const antesCont = estAntesDaContagem(ed);
+    const agora = (r.fisico || 0) - (ed && ed.itemId === it.id && !antesCont ? (Number(ed.qtd) || 0) : 0);
     const vs = gruposVincEst(vinculosEst(it));
     const rende = vs.length ? vs.slice(0, 4).map(x => `<b>${fmtEst(Math.floor(Math.abs(base) / x.consumo))}</b> ${escEst(x.nome)}`).join(vs.length > 1 ? ' <i>ou</i> ' : '') : '';
     const box = document.getElementById('est-l-calc');
     if (box) box.innerHTML = `<div class="big">${base < 0 ? '−' : ''}${fmtEst(Math.abs(base))}<small>${unEst(it)}</small></div><div class="txt">${it.tipo === 'peso' && vs.length ? `Rende ${rende}` : (vs.length > 1 ? `Dá para ${rende}` : (vs.length ? `${rende}` : 'Este item ainda não está ligado a nenhum item do cardápio.'))}</div>
-        <div class="depois">Em estoque: <b>${qtdEst(it, agora)}</b> · Depois: <b>${qtdEst(it, agora + base)}</b> · Reservado: <b>${qtdEst(it, r.reservado || 0)}</b></div>`;
+        <div class="depois">Em estoque: <b>${qtdEst(it, agora)}</b> · Depois: <b>${qtdEst(it, antesCont ? agora : agora + base)}</b> · Reservado: <b>${qtdEst(it, r.reservado || 0)}</b></div>${antesCont ? `<p class="est-nota">${NV_DICA_ANTES}</p>` : ''}`;
 };
 window.salvarLancamentoEstoque = async function() {
     const it = window.__estItens.find(x => x.id === document.getElementById('est-l-item')?.value); if (!it) return;
@@ -16655,14 +16664,14 @@ window.salvarLancamentoEstoque = async function() {
     const dados = { itemId: it.id, qtd: base, data: document.getElementById('est-l-data')?.value || hojeISOEst(), obs: String(document.getElementById('est-l-obs')?.value || '').trim() };
     try {
         window.mostrarLoading?.(true);
-        if (ed) { await updateDoc(doc(db, EST_LANC, ed.id), { ...dados, editadoEm: Date.now() }); window.showToast('Lançamento atualizado!'); }
+        if (ed) { await updateDoc(doc(db, EST_LANC, ed.id), { ...(dados.itemId === ed.itemId ? estEdicaoLanc(ed, dados) : dados), editadoEm: Date.now() }); window.showToast('Lançamento atualizado!'); }
         else { await addDoc(collection(db, EST_LANC), { ...dados, tipo: 'producao', criadoEm: Date.now() }); window.showToast('Produção lançada!'); }
         window.closeModal('modal-est-lancar'); window.__estLancEd = null;
     } catch (e) { console.error(e); window.showToast('Erro ao salvar o lançamento.', true); }
     window.mostrarLoading?.(false);
 };
 window.apagarLancamentoEstoque = function(lid) {
-    window.customConfirm('Apagar este lançamento? O estoque volta a ficar como antes dele.', async () => {
+    window.customConfirm(estAntesDaContagem(window.__estLanc.find(x => x.id === lid)) ? 'Apagar este lançamento? Houve uma contagem depois dele, então o estoque de agora não muda.' : 'Apagar este lançamento? O estoque volta a ficar como antes dele.', async () => {
         try { await deleteDoc(doc(db, EST_LANC, lid)); window.showToast('Lançamento apagado.'); window.closeModal('modal-est-lancar'); }
         catch (e) { console.error(e); window.showToast('Erro ao apagar.', true); }
     });
@@ -16677,6 +16686,7 @@ window.abrirCorrigirEstoque = function(id) {
         <p class="est-nota"><b>${escEst(it.nome)}</b> · no sistema: <b>${qtdEst(it, r.fisico || 0)}</b>${u !== null && it.tipo === 'peso' ? ` (≈ ${fmtEst(u)} un)` : ''}</p>
         <label>Quanto existe agora</label>
         <div class="est-linha2"><input type="text" inputmode="text" id="est-c-qtd" value="${fmtEst(r.fisico || 0).replace(/\./g, '')}"><span class="est-un">${unEst(it)}</span></div>
+        <p class="est-nota">${NV_DICA_CONT}</p>
         <label>Motivo (opcional)</label>
         <input type="text" id="est-c-obs" placeholder="Ex.: contagem do fim do dia, perda…">
         <div class="est-bts"><button type="button" class="btn btn-outline" onclick="window.closeModal('modal-est-corrigir')">Cancelar</button><button type="button" class="btn btn-primary" onclick="window.salvarCorrigirEstoque('${id}')"><i class="fas fa-check"></i> Corrigir</button></div>`, 460);
@@ -16687,10 +16697,10 @@ window.salvarCorrigirEstoque = async function(id) {
     const txt = document.getElementById('est-c-qtd')?.value;
     if (String(txt || '').trim() === '') return window.showToast('Coloque a quantidade.', true);
     const alvo = numEstSimples(txt);
-    const delta = (alvo + (r.entregues || 0)) - baseItemEst(it);
+    const delta = alvo - (r.fisico || 0);
     if (Math.abs(delta) < 1e-9) { window.closeModal('modal-est-corrigir'); return; }
     try {
-        await addDoc(collection(db, EST_LANC), { itemId: id, qtd: delta, tipo: 'ajuste', data: hojeISOEst(), obs: String(document.getElementById('est-c-obs')?.value || '').trim() || `Corrigido para ${qtdEst(it, alvo)}`, criadoEm: Date.now() });
+        await addDoc(collection(db, EST_LANC), { itemId: id, qtd: delta, tipo: 'ajuste', data: hojeISOEst(), obs: String(document.getElementById('est-c-obs')?.value || '').trim() || `Corrigido para ${qtdEst(it, alvo)}`, contado: alvo, criadoEm: Date.now() });
         window.closeModal('modal-est-corrigir'); window.showToast('Estoque corrigido!');
     } catch (e) { console.error(e); window.showToast('Erro ao corrigir.', true); }
 };
@@ -16704,7 +16714,7 @@ window.abrirHistoricoItemEstoque = function(id) {
     modalEst('modal-est-hist', `<i class="fas fa-clock-rotate-left"></i> ${escEst(it.nome)}`, `
         <div class="est-hist-res"><span>Em estoque <b>${qtdEst(it, r.fisico || 0)}</b></span><span>Reservado <b>${qtdEst(it, r.reservado || 0)}</b></span><span>Disponível <b class="${(r.disponivel || 0) < 0 ? 'neg' : ''}">${qtdEst(it, r.disponivel || 0)}</b></span></div>
         <h4 class="est-sub">Pedidos que usam</h4>
-        ${peds.map(x => `<div class="est-lanc"><i class="fas ${x.entregue ? 'fa-check-double' : 'fa-bookmark res'}"></i><div><b>${escEst(x.p.Nome_Cliente || 'Cliente')} · ${fmtEst(x.qtd)} ${escEst(x.nome)}</b><span>${escEst(x.p.Data_Entrega || '')} · ${escEst(x.entregue ? 'Entregue (saiu do estoque)' : normalizarStatusPedidoFluxo(x.p.Status_do_Pedido))}</span></div><div class="q">${qtdEst(it, x.uso)}</div></div>`).join('') || '<div class="est-nada">Nenhum pedido usa este item.</div>'}
+        ${peds.map(x => `<div class="est-lanc"><i class="fas ${x.entregue ? 'fa-check-double' : 'fa-bookmark res'}"></i><div><b>${escEst(x.p.Nome_Cliente || 'Cliente')} · ${fmtEst(x.qtd)} ${escEst(x.nome)}</b><span>${escEst(x.p.Data_Entrega || '')} · ${escEst(x.entregue ? `${normalizarStatusPedidoFluxo(x.p.Status_do_Pedido)} (saiu do estoque)` : normalizarStatusPedidoFluxo(x.p.Status_do_Pedido))}</span></div><div class="q">${qtdEst(it, x.uso)}</div></div>`).join('') || '<div class="est-nada">Nenhum pedido usa este item.</div>'}
         <h4 class="est-sub">Lançamentos</h4>
         ${lancs.map(l => { const v = Number(l.qtd) || 0; return `<div class="est-lanc"><i class="fas ${l.tipo === 'ajuste' ? 'fa-scale-balanced aj' : 'fa-arrow-down ent'}"></i><div><b>${l.tipo === 'ajuste' ? 'Correção' : 'Produção'} · ${isoParaBREst(l.data)}</b><span>${escEst(l.obs || '—')}</span></div><div class="q ${v >= 0 ? 'pos' : 'neg'}">${v >= 0 ? '+' : ''}${qtdEst(it, v)}</div><button type="button" class="est-lanc-ed" title="Editar" onclick="window.closeModal('modal-est-hist'); setTimeout(()=>window.abrirEditarLancamento('${l.id}'), 320);"><i class="fas fa-pen"></i></button></div>`; }).join('') || '<div class="est-nada">Nenhum lançamento.</div>'}
         <p class="est-nota">Só contam os pedidos com entrega a partir de ${isoParaBREst(it.inicio) || 'quando o item entrou no estoque'}.</p>`, 580);
@@ -18703,14 +18713,14 @@ window.rdSalvarMaterial = async function() {
         if (it) {
             if (f.tipoOriginal && f.tipo !== f.tipoOriginal) {
                 const base = baseItemEst(it);
-                if (Math.abs(base) > 1e-9) await addDoc(collection(db, EST_LANC), { itemId: it.id, qtd: -base, tipo: 'ajuste', data: hojeISOEst(), obs: `Mudou para ${f.tipo === 'peso' ? 'pelo peso' : 'por unidade'}`, criadoEm: Date.now() });
+                if (Math.abs(base) > 1e-9) await addDoc(collection(db, EST_LANC), { itemId: it.id, qtd: -base, tipo: 'ajuste', data: hojeISOEst(), obs: `Mudou para ${f.tipo === 'peso' ? 'pelo peso' : 'por unidade'}`, contado: 0, criadoEm: Date.now() });
             }
             await updateDoc(doc(db, EST_ITENS, it.id), { nome, tipo: f.tipo, vinculos, produtos: vinculos.map(v => v.produtoId), pesoUnidade: deleteField(), nomesProdutos: deleteField() });
             window.showToast('Material atualizado!');
         } else {
             const inicial = numEstSimples(document.getElementById('est-form-inicial')?.value);
             const ref = await addDoc(collection(db, EST_ITENS), { nome, classe: f.tipo === 'peso' ? 'material' : 'item', tipo: f.tipo, vinculos, produtos: vinculos.map(v => v.produtoId), inicio: hojeISOEst(), criadoEm: Date.now() });
-            if (inicial > 0) await addDoc(collection(db, EST_LANC), { itemId: ref.id, qtd: inicial, tipo: 'producao', data: hojeISOEst(), obs: 'Estoque inicial', criadoEm: Date.now() });
+            if (inicial > 0) await addDoc(collection(db, EST_LANC), { itemId: ref.id, qtd: inicial, tipo: 'producao', data: hojeISOEst(), obs: 'Estoque inicial', contado: inicial, criadoEm: Date.now() });
             window.showToast('Material criado!');
         }
         window.closeModal('modal-est-item');
@@ -21986,7 +21996,7 @@ document.addEventListener('submit', ev => {
 // Histórico do pedido, itens prontos, embalagens e caixas do pedido.
 // Nada aqui cria coleção nova no banco:
 //   pedidos/{id}.Historico   [{ quem, em, k, de, para, rev }]
-//   pedidos/{id}.Caixas      [{ g, id }]  (só quando ajustado à mão ou já entregue)
+//   pedidos/{id}.Caixas      [{ g, id }]  (só quando ajustado à mão ou quando o pedido já saiu; CaixasAuto = divisão automática gravada na saída)
 //   estoque_itens/{id}       classe: 'material' | 'item' | 'embalagem'
 //   estoque_lancamentos/{id} as entradas das embalagens usam a mesma coleção
 // =====================================================================
@@ -22049,10 +22059,14 @@ function nvAntesDeGravarPedido(r, dados) {
     if (!/^pedidos\//.test(String(r?.path || ''))) return dados;
     try {
         let d = nvComHistorico(r.id, dados);
-        // Entregou: as caixas usadas ficam gravadas, para a conta das embalagens não mudar depois.
-        if (d && d.Status_do_Pedido && normalizarStatusPedidoFluxo(d.Status_do_Pedido) === 'Entregue') {
-            const p = (window.todosPedidos || []).find(x => (x._docId || x.ID_do_Pedido) === r.id), c = p && nvCalcEmb().porPedido[p.ID_do_Pedido];
-            if (p && !Array.isArray(p.Caixas) && c && c.bx.length) d = { ...d, Caixas: c.bx.map(b => ({ g: b.g, id: b.id })) };
+        // Saiu (Retirada ou Entregue): as caixas usadas ficam gravadas, para a conta das embalagens não mudar depois.
+        const p = d && (d.Status_do_Pedido || d.Itens) ? (window.todosPedidos || []).find(x => (x._docId || x.ID_do_Pedido) === r.id) : null;
+        if (p) {
+            const antes = estSaiu(p.Status_do_Pedido), agora = estSaiu(d.Status_do_Pedido || p.Status_do_Pedido), tem = p.Caixas?.length, itens = x => JSON.stringify(nvItensPedido(x).map(i => [i.n, i.u]));
+            if (agora && !('Caixas' in d) && (!tem || (p.CaixasAuto && d.Itens && itens({ ...p, ...d }) !== itens(p)))) {
+                const c = (!d.Itens && nvCalcEmb().porPedido[p.ID_do_Pedido]) || nvDivisaoDe({ ...p, ...d, Caixas: null }, !!d.Itens);
+                if (c.bx.length) d = { ...d, Caixas: c.bx.map(b => ({ g: b.g, id: b.id })), CaixasAuto: true };
+            } else if (antes && !agora) { const L = tem ? p.Caixas : nvDivisaoDe(p).bx.map(b => ({ g: b.g, id: b.id })); d = { ...d, CaixasSaida: L, ...(p.CaixasAuto ? { Caixas: [], CaixasAuto: false } : {}) }; }
         }
         return d;
     } catch (e) { console.warn('Histórico do pedido:', e); return dados; }
@@ -22206,21 +22220,70 @@ function nvDividir(itens, est, fixas) {
     });
     return { bx, resto, semCaixa };
 }
+// ---------- O que já saiu e a contagem (2026-12-30) ----------
+// Retirada e Entregue: o que o pedido usa já saiu do estoque.
+// "Corrigir estoque" e o estoque inicial são uma CONTAGEM: valem como "é isto que existe agora". Só mexem nela
+// as entradas lançadas depois e os pedidos que saírem (ou voltarem) depois; o que já tinha saído não desconta de novo.
+const NV_DICA_CONT = 'Conte só o que está aí agora. O que já saiu nos pedidos em Retirada ou Entregue não desconta de novo. Se algum pedido já saiu e ainda não está em Retirada, mude a etapa dele antes.';
+const NV_DICA_ANTES = 'Depois deste lançamento houve uma contagem. Mudar ou apagar não altera o estoque de agora.';
+const estSaiu = st => ['Retirada', 'Entregue'].includes(normalizarStatusPedidoFluxo(st || ''));
+const estInicial = l => l.tipo === 'producao' && l.obs === 'Estoque inicial';
+const estMsLanc = l => Number(l.criadoEm) || parseDataBR(isoParaBREst(l.data))?.getTime() || 0;
+function estContagem(id) {
+    const L = window.__estLanc.filter(l => l.itemId === id), n = l => Number(l.qtd) || 0, soma = a => a.reduce((x, l) => x + n(l), 0);
+    const c = L.filter(l => l.contado != null || l.tipo === 'ajuste' || estInicial(l)).sort((a, b) => estMsLanc(b) - estMsLanc(a))[0];
+    if (!c) return { T: 0, lanc: null, base: soma(L) };
+    const T = estMsLanc(c), depois = soma(L.filter(l => l !== c && estMsLanc(l) > T)), valor = c.contado != null ? Number(c.contado) : estInicial(c) ? n(c) : null;
+    // Correção feita antes desta versão: guardava só a diferença, e só o Entregue tinha sido descontado.
+    return { T, lanc: c, antiga: valor === null, base: depois + (valor === null ? soma(L.filter(l => l === c || estMsLanc(l) <= T)) : valor) };
+}
+// Editar o lançamento de uma contagem muda o valor contado junto.
+function estEdicaoLanc(l, dados) {
+    if (l.contado != null) return { ...dados, contado: Number(l.contado) + (Number(dados.qtd) || 0) - (Number(l.qtd) || 0) };
+    return estInicial(l) ? { ...dados, contado: Number(dados.qtd) || 0 } : dados;
+}
+const estAntesDaContagem = l => { const c = l && estContagem(l.itemId); return !!(c?.lanc && c.lanc.id !== l.id && estMsLanc(l) <= c.T); };
+let estIniHist = 0; // quando o histórico de etapas começou a ser gravado
+function estPrepararHist() { estIniHist = Infinity; (window.todosPedidos || []).forEach(p => (Array.isArray(p.Historico) ? p.Historico : []).forEach(h => { if (h.em < estIniHist) estIniHist = h.em; })); if (estIniHist === Infinity) estIniHist = Date.now(); }
+// Etapa em que o pedido estava no momento T.
+function estEtapaEm(p, T) {
+    const H = (Array.isArray(p.Historico) ? p.Historico : []).filter(h => h.k === 'Status_do_Pedido'), depois = H.filter(h => h.em > T).sort((a, b) => a.em - b.em)[0];
+    const st = normalizarStatusPedidoFluxo((depois ? depois.de : p.Status_do_Pedido) || '');
+    if (!estSaiu(st)) return st;
+    const m = extrairNumeroIdPedido(p.ID_do_Pedido).match(/^(\d{4})(\d\d)(\d\d)(\d\d)(\d\d)(\d\d)/);
+    if (m && new Date(+m[1], m[2] - 1, +m[3], +m[4], +m[5], +m[6]).getTime() > T) return '';
+    if (T >= estIniHist || H.some(h => h.em <= T)) return st;
+    const d = parseDataBR(p.Data_Entrega), saiu = d ? d.getTime() + (parseHorario(p.Horario_Entrega) || 0) * 60000 : Infinity;
+    return Math.min(saiu, estIniHist) <= T ? st : ''; // sem histórico: vale a hora da entrega
+}
 let nvEmbCache = null;
 function nvCalcEmb() {
     if (nvEmbCache) return nvEmbCache;
     const embs = nvEmbs(), res = { porEmb: {}, porPedido: {} };
-    embs.forEach(e => { res.porEmb[e.id] = { fisico: baseItemEst(e), usado: 0, periodo: 0, pedidos: [] }; });
+    const cont = {}; embs.forEach(e => { const c = cont[e.id] = estContagem(e.id); res.porEmb[e.id] = { fisico: c.base, usado: 0, periodo: 0, pedidos: [], saidas: [] }; });
+    estPrepararHist(); res.saidas = {};
     if (!embs.length) return (nvEmbCache = res);
     const adesivos = embs.filter(e => e.porCaixa), inicioDe = e => e.inicio || '';
     const quando = p => (parseDataBR(p.Data_Entrega)?.getTime() || 0) + (parseHorario(p.Horario_Entrega) || 0) * 60000;
     const per = window.__estPeriodo || semanaAtualEst(), ini = new Date(per.ini).setHours(0, 0, 0, 0), fim = new Date(per.fim).setHours(23, 59, 59, 999);
-    const ativos = [];
+    const ativos = [], semCx = [];
+    // Desconta as caixas do que saiu depois da contagem de cada embalagem (e devolve as do que voltou depois dela).
+    const baixar = (p, cxs, fora) => {
+        const n = {}; cxs.forEach(c => [c.id, ...adesivos.map(a => a.id)].forEach(id => { n[id] = (n[id] || 0) + 1; }));
+        Object.entries(n).forEach(([id, q]) => {
+            const r = res.porEmb[id], e = embs.find(x => x.id === id), c = cont[id]; if (!r) return;
+            if (!c.T) { if (!fora || (inicioDe(e) && isoDeDataEst(parseDataBR(p.Data_Entrega) || new Date()) < inicioDe(e))) return; r.fisico -= q; }
+            else { const et = estEtapaEm(p, c.T); r.fisico += (estSaiu(et) ? q : 0) - (fora ? q : 0) - (c.antiga && et === 'Entregue' ? q : 0); }
+            if (fora) r.saidas.push({ p, q });
+        });
+    };
     (window.todosPedidos || []).filter(p => !isPedidoExcluidoPainel(p)).forEach(p => {
-        const st = normalizarStatusPedidoFluxo(p.Status_do_Pedido); if (st === 'Cancelado') return;
-        if (st !== 'Entregue') return ativos.push(p);
-        (Array.isArray(p.Caixas) ? p.Caixas : []).forEach(c => [c.id, ...adesivos.map(a => a.id)].forEach(id => { const r = res.porEmb[id], e = embs.find(x => x.id === id); if (r && !(inicioDe(e) && isoDeDataEst(parseDataBR(p.Data_Entrega) || new Date()) < inicioDe(e))) r.fisico--; }));
+        const st = normalizarStatusPedidoFluxo(p.Status_do_Pedido), fora = estSaiu(st);
+        if (!fora && st !== 'Cancelado') ativos.push(p);
+        if (p.Caixas?.length) baixar(p, p.Caixas, fora); else if (st === 'Retirada') semCx.push(p); else if (!fora && p.CaixasSaida?.length) baixar(p, p.CaixasSaida, false);
     });
+    // Já estava em Retirada quando esta versão entrou: as caixas ainda não estavam gravadas no pedido.
+    semCx.sort((a, b) => quando(a) - quando(b)).forEach(p => { const est = {}; embs.forEach(e => { est[e.id] = Math.max(0, res.porEmb[e.id].fisico); }); const d = res.saidas[p.ID_do_Pedido] = nvDividir(nvItensPedido(p), est); baixar(p, d.bx, true); });
     const livre = {}; embs.forEach(e => { livre[e.id] = Math.max(0, res.porEmb[e.id].fisico); });
     ativos.sort((a, b) => quando(a) - quando(b)).forEach(p => {
         const itens = nvItensPedido(p), fixas = Array.isArray(p.Caixas) && p.Caixas.length ? p.Caixas : null;
@@ -22237,6 +22300,13 @@ function nvCalcEmb() {
         Object.entries(n).forEach(([id, q]) => { const r = res.porEmb[id]; if (!r) return; r.usado += q; if (dentro) r.periodo += q; r.pedidos.push({ p, q, dentro, bx: d.bx.filter(b => b.id === id) }); });
     });
     return (nvEmbCache = res);
+}
+// Como os itens do pedido se dividem nas caixas (as já gravadas, ou as que existem agora).
+function nvDivisaoDe(p, novo) {
+    const c = nvCalcEmb(), id = p.ID_do_Pedido, fixas = !novo && p.Caixas?.length ? p.Caixas : null;
+    if (!novo && !fixas && c.saidas?.[id]) return c.saidas[id];
+    const est = {}; nvEmbs().forEach(e => { const r = c.porEmb[e.id]; est[e.id] = Math.max(0, r.fisico + r.saidas.filter(x => x.p.ID_do_Pedido === id).reduce((a, x) => a + x.q, 0) - r.pedidos.filter(x => x.p.ID_do_Pedido !== id).reduce((a, x) => a + x.q, 0)); });
+    return nvDividir(nvItensPedido(p), est, fixas);
 }
 const nvCx = n => `${n} ${n === 1 ? 'caixa' : 'caixas'}`;
 const nvAdes = n => nvEmbs().filter(e => e.porCaixa).map(e => `${n} ${n === 1 ? 'adesivo' : 'adesivos'}`).slice(0, 1).join('');
@@ -22256,7 +22326,7 @@ window.nvCaixasNoPedido = function() {
     const p = pedidoEmEdicaoEst(), itens = nvItensPedido(p), c0 = nvCalcEmb();
     const mudou = JSON.stringify(itens.map(i => [i.n, i.u])) !== JSON.stringify(nvItensPedido((window.todosPedidos || []).find(x => x.ID_do_Pedido === p.ID_do_Pedido) || {}).map(i => [i.n, i.u]));
     let d = c0.porPedido[p.ID_do_Pedido];
-    if (!d || mudou) { const est = {}; nvEmbs().forEach(e => { const r = c0.porEmb[e.id]; est[e.id] = Math.max(0, r.fisico - r.pedidos.filter(x => x.p.ID_do_Pedido !== p.ID_do_Pedido).reduce((a, x) => a + x.q, 0)); }); d = nvDividir(itens, est, Array.isArray(p.Caixas) && p.Caixas.length && !mudou ? p.Caixas : null); }
+    if (!d || mudou) d = nvDivisaoDe(p, mudou);
     s.innerHTML = `<legend>Caixas do pedido</legend><div class="nv-cx-top"><span>${d.bx.length ? nvResumoCaixas(d.bx.length, ' e ') : 'Nenhuma caixa atende estes itens'}</span>${p.ID_do_Pedido && !mudou ? `<button type="button" class="btn-modo-itens" title="Ajustar as caixas" aria-label="Ajustar as caixas" onclick="window.nvAjustarCaixas('${nvEsc(p.ID_do_Pedido)}')">${nvIc('pen')}</button>` : ''}</div>
         <div class="nv-cxs">${d.bx.map(nvHtmlCaixa).join('')}</div>${nvAvisoCaixas(d)}`;
 };
@@ -22270,7 +22340,7 @@ function nvAvisoCaixas(d) {
 // Janela "Caixas do pedido": trocar, incluir e tirar
 window.nvAjustarCaixas = function(id) {
     const p = (window.todosPedidos || []).find(x => x.ID_do_Pedido === id); if (!p) return;
-    const d = nvCalcEmb().porPedido[id]; if (!d) return;
+    const d = nvCalcEmb().porPedido[id] || nvDivisaoDe(p);
     window.__nvCx = { id, L: d.bx.map(b => ({ g: b.g, id: b.id })), gs: [...new Set(nvItensPedido(p).map(i => i.g))] };
     nvPintarCaixas();
 };
@@ -22293,10 +22363,11 @@ function nvPintarCaixas() {
 window.nvCxPintar = nvPintarCaixas;
 window.nvCxInc = (g, id) => { window.__nvCx.L.push({ g, id }); nvPintarCaixas(); };
 window.nvCxSalvar = async function(auto) {
-    const f = window.__nvCx, Caixas = auto ? [] : f.L.map(c => ({ g: c.g, id: c.id }));
+    const f = window.__nvCx, p0 = (window.todosPedidos || []).find(x => x.ID_do_Pedido === f.id), saiu = estSaiu(p0?.Status_do_Pedido);
+    const Caixas = !auto ? f.L.map(c => ({ g: c.g, id: c.id })) : saiu ? nvDivisaoDe(p0, true).bx.map(b => ({ g: b.g, id: b.id })) : [], CaixasAuto = !!auto && saiu;
     try {
-        await updateDoc(doc(db, 'pedidos', getPedidoDocumentoId(f.id)), { Caixas });
-        const p = window.todosPedidos.find(x => x.ID_do_Pedido === f.id); if (p) p.Caixas = Caixas;
+        await updateDoc(doc(db, 'pedidos', getPedidoDocumentoId(f.id)), { Caixas, CaixasAuto });
+        const p = window.todosPedidos.find(x => x.ID_do_Pedido === f.id); if (p) Object.assign(p, { Caixas, CaixasAuto });
         nvEmbCache = null; window.closeModal('modal-nv-caixas'); window.showToast('Caixas do pedido salvas!');
         window.renderEstoqueLista?.(); if (document.getElementById('edit-modal-pedido')?.classList.contains('show')) window.nvCaixasNoPedido();
     } catch (e) { console.error(e); window.showToast('Erro ao salvar as caixas.', true); }
@@ -22307,31 +22378,41 @@ const nvMed = v => { const n = numEstSimples(v); return n > 0 ? n : 0; };
 window.nvFormEmb = function(id = '') {
     const e = id ? window.__estEmb.find(x => x.id === id) : null;
     window.__nvEmb = { id, nome: e?.nome || '', a: e?.altura || '', l: e?.largura || '', c: e?.comprimento || '', foto: e?.foto || '', porCaixa: !!e?.porCaixa, comporta: (e?.comporta || []).map(x => ({ ...x })), qtd: e ? fmtEst(nvCalcEmb().porEmb[id]?.fisico || 0).replace(/\./g, '') : '' };
-    if (!e) window.__nvEmb.comporta = [{ t: 'cat', n: '', q: '' }];
-    nvPintarEmb();
+    window.__nvEmb.qtd0 = window.__nvEmb.qtd; nvPintarEmb();
 };
 function nvLerEmb() {
     const f = window.__nvEmb, v = i => document.getElementById(i)?.value ?? '';
     if (!document.getElementById('nv-e-nome')) return;
     f.nome = v('nv-e-nome'); f.a = v('nv-e-a'); f.l = v('nv-e-l'); f.c = v('nv-e-c'); f.qtd = v('nv-e-q'); f.porCaixa = !!document.getElementById('nv-e-pc')?.checked;
-    document.querySelectorAll('#modal-nv-emb .nv-cp').forEach((el, i) => { if (!f.comporta[i]) return; const [t, ...n] = el.querySelector('select').value.split('::'); f.comporta[i] = { t: t || 'cat', n: n.join('::'), q: el.querySelector('input').value }; });
+    document.querySelectorAll('#modal-nv-emb .nv-cp').forEach((el, i) => { if (f.comporta[i]) f.comporta[i].q = el.querySelector('input').value; });
 }
 function nvPintarEmb() {
     const f = window.__nvEmb;
-    const cats = [...new Set(orderedCategoriesList().map(c => baseNomeCategoria(c.nome)))].sort((a, b) => a.localeCompare(b, 'pt-BR')), itens = gruposCardapioEst().map(g => g.nome).sort((a, b) => a.localeCompare(b, 'pt-BR'));
-    const ops = c => { const v = `${c.t}::${c.n}`, tem = !c.n || (c.t === 'item' ? itens : cats).includes(c.n); const o = (t, n) => `<option value="${nvEsc(`${t}::${n}`)}" ${v === `${t}::${n}` ? 'selected' : ''}>${nvEsc(n)}</option>`; return `<option value="">Escolha…</option>${tem ? '' : o(c.t, c.n)}<optgroup label="Categorias">${cats.map(n => o('cat', n)).join('')}</optgroup><optgroup label="Itens">${itens.map(n => o('item', n)).join('')}</optgroup>`; };
+    const rol = document.querySelector('#modal-nv-emb.show .modal-body')?.scrollTop || 0;
     modalEst('modal-nv-emb', f.id ? 'Editar embalagem' : 'Nova embalagem', `
         <div class="nv-e-topo"><label class="nv-e-foto" title="${f.foto ? 'Trocar foto' : 'Adicionar foto'}">${f.foto ? `<img src="${nvEsc(f.foto)}" alt="">` : `${nvIc('camera')}<span>Foto</span>`}<input type="file" accept="image/*" onchange="window.nvFotoEmb(this)"></label>
         <div><label>Nome</label><input type="text" id="nv-e-nome" value="${nvEsc(f.nome)}" placeholder="Ex.: DS4">${f.foto ? '<button type="button" class="nv-lk" onclick="window.nvTirarFotoEmb()">Tirar foto</button>' : ''}</div></div>
         <label class="nv-ck"><input type="checkbox" id="nv-e-pc" ${f.porCaixa ? 'checked' : ''} onchange="window.nvEmbMuda()"><span>Usa 1 em cada caixa fechada (ex.: adesivo)</span></label>
         ${f.porCaixa ? '' : `<p class="nv-st">Medidas (cm)</p><div class="nv-3"><div><label>Altura</label><input type="text" inputmode="decimal" id="nv-e-a" value="${nvEsc(f.a)}" placeholder="cm"></div><div><label>Largura</label><input type="text" inputmode="decimal" id="nv-e-l" value="${nvEsc(f.l)}" placeholder="cm"></div><div><label>Comprimento</label><input type="text" inputmode="decimal" id="nv-e-c" value="${nvEsc(f.c)}" placeholder="cm"></div></div>
-        <div class="nv-cps"><div class="nv-cps-t"><p class="nv-st">Quantos comporta</p><button type="button" class="btn btn-outline rd-mini rd-mais-ic" title="Incluir" aria-label="Incluir" onclick="window.nvCpInc()">${nvIc('plus')}</button></div>
-        ${f.comporta.map((c, i) => `<div class="nv-cp"><select aria-label="Categoria ou item">${ops(c)}</select><input type="text" inputmode="numeric" aria-label="Quantidade" value="${nvEsc(c.q)}" placeholder="0"><span>un</span><button type="button" class="rd-ib del" aria-label="Tirar" onclick="window.nvCpTira(${i})">${nvIc('xmark')}</button></div>`).join('')}</div>`}
+        <div class="nv-cps"><div class="nv-cps-t"><p class="nv-st">Quantos comporta</p>${f.comporta.length ? `<small>${f.comporta.length} ${f.comporta.length === 1 ? 'escolhido' : 'escolhidos'}</small>` : ''}</div>
+        <button type="button" class="nv-tracejado nv-cp-esc" onclick="window.nvCpEscolher()">${nvIc('plus')} Escolher itens e categorias</button>
+        ${f.comporta.map((c, i) => `<div class="nv-cp"><span class="n">${nvEsc(c.n)}${c.t === 'item' ? '' : '<small>Categoria</small>'}</span><input type="text" inputmode="numeric" aria-label="Quantos cabem: ${nvEsc(c.n)}" value="${nvEsc(c.q)}" placeholder="0" onkeydown="if (event.key === 'Enter') { event.preventDefault(); const L = [...document.querySelectorAll('#modal-nv-emb .nv-cp input')]; (L[L.indexOf(this) + 1] || document.getElementById('nv-e-q')).select(); }"><span>un</span><button type="button" class="rd-ib del" title="Tirar" aria-label="Tirar ${nvEsc(c.n)}" onclick="window.nvCpTira(${i})">${nvIc('xmark')}</button></div>`).join('')}</div>`}
         <label>Quantas temos</label><input type="text" inputmode="numeric" id="nv-e-q" value="${nvEsc(f.qtd)}" placeholder="0">
         <div class="est-bts"><button type="button" class="btn btn-outline" onclick="window.closeModal('modal-nv-emb')">Cancelar</button><button type="button" class="btn btn-primary" onclick="window.nvSalvarEmb()">Salvar</button></div>`, 520);
+    const cp = document.querySelector('#modal-nv-emb .modal-body'); if (cp) cp.scrollTop = rol;
 }
 window.nvEmbMuda = () => { nvLerEmb(); nvPintarEmb(); };
-window.nvCpInc = () => { nvLerEmb(); window.__nvEmb.comporta.push({ t: 'cat', n: '', q: '' }); nvPintarEmb(); };
+// Marca vários de uma vez; quem já estava na lista mantém a quantidade.
+window.nvCpEscolher = () => {
+    nvLerEmb(); const f = window.__nvEmb, k = c => `${c.t === 'item' ? 'item' : 'cat'}::${c.n}`, az = (a, b) => a.nome.localeCompare(b.nome, 'pt-BR');
+    const cats = [...new Set(orderedCategoriesList().map(c => baseNomeCategoria(c.nome)))].map(n => ({ k: `cat::${n}`, nome: n, sub: 'Categoria' })).sort(az);
+    const itens = gruposCardapioEst().map(g => ({ k: `item::${g.nome}`, nome: g.nome, sub: [...new Set((g.docs || []).flatMap(p => catsDoProduto(p)).map(baseNomeCategoria))].join(', ') })).sort(az);
+    const L = [...cats, ...itens], tem = new Set(L.map(x => x.k)); f.comporta.forEach(c => { if (c.n && !tem.has(k(c))) L.push({ k: k(c), nome: c.n, sub: 'Fora do cardápio' }); });
+    window.rdSeletor({ titulo: 'Quantos comporta', busca: 'item ou categoria', rotulo: 'Itens e categorias', todos: true, itens: L, marcados: f.comporta.filter(c => c.n).map(k), aoAplicar: S => {
+        const ja = new Map(f.comporta.map(c => [k(c), c])); f.comporta = L.filter(x => S.has(x.k)).map(x => ja.get(x.k) || { t: x.k.split('::')[0], n: x.k.slice(x.k.indexOf('::') + 2), q: '' });
+        nvPintarEmb(); setTimeout(() => [...document.querySelectorAll('#modal-nv-emb .nv-cp input')].find(i => !i.value)?.focus(), 80);
+    } });
+};
 window.nvCpTira = i => { nvLerEmb(); window.__nvEmb.comporta.splice(i, 1); nvPintarEmb(); };
 window.nvTirarFotoEmb = () => { nvLerEmb(); window.__nvEmb.foto = ''; nvPintarEmb(); };
 window.nvFotoEmb = function(inp) {
@@ -22347,7 +22428,7 @@ window.nvSalvarEmb = async function() {
     if (!nome) return window.showToast('Coloque o nome da embalagem.', true);
     if (window.__estEmb.some(x => x.id !== f.id && normEst(x.nome) === normEst(nome))) return window.showToast('Já existe uma embalagem com esse nome.', true);
     const comporta = f.porCaixa ? [] : f.comporta.filter(c => c.n || String(c.q).trim());
-    for (const c of comporta) { if (!c.n) return window.showToast('Escolha a categoria ou o item em "Quantos comporta".', true); if (!(parseInt(c.q) > 0)) return window.showToast(`Coloque quantas unidades de "${c.n}" cabem.`, true); }
+    for (const c of comporta) { if (!c.n) return window.showToast('Escolha a categoria ou o item em "Quantos comporta".', true); if (!(parseInt(c.q) > 0)) { const i = [...document.querySelectorAll('#modal-nv-emb .nv-cp input')][f.comporta.indexOf(c)]; i?.focus(); i?.scrollIntoView({ block: 'center' }); return window.showToast(`Coloque quantas unidades de "${c.n}" cabem.`, true); } }
     if (new Set(comporta.map(c => `${c.t}${normEst(c.n)}`)).size !== comporta.length) return window.showToast('Há uma categoria ou item repetido em "Quantos comporta".', true);
     if (!f.porCaixa && !comporta.length) return window.showToast('Diga o que esta embalagem comporta.', true);
     const alvo = Math.max(0, Math.round(numEstSimples(f.qtd)));
@@ -22355,9 +22436,9 @@ window.nvSalvarEmb = async function() {
     window.mostrarLoading?.(true);
     try {
         let id = f.id, falta = alvo;
-        if (id) { await updateDoc(doc(db, EST_ITENS, id), dados); falta = alvo - (nvCalcEmb().porEmb[id]?.fisico || 0); }
+        if (id) { await updateDoc(doc(db, EST_ITENS, id), dados); falta = String(f.qtd).trim() === f.qtd0 ? 0 : alvo - (nvCalcEmb().porEmb[id]?.fisico || 0); }
         else id = (await addDoc(collection(db, EST_ITENS), { ...dados, inicio: hojeISOEst(), criadoEm: Date.now() })).id;
-        if (falta) await addDoc(collection(db, EST_LANC), { itemId: id, qtd: falta, tipo: f.id ? 'ajuste' : 'producao', data: hojeISOEst(), obs: f.id ? `Corrigido para ${fmtEst(alvo)} un` : 'Estoque inicial', criadoEm: Date.now() });
+        if (falta) await addDoc(collection(db, EST_LANC), { itemId: id, qtd: falta, tipo: f.id ? 'ajuste' : 'producao', data: hojeISOEst(), obs: f.id ? `Corrigido para ${fmtEst(alvo)} un` : 'Estoque inicial', contado: alvo, criadoEm: Date.now() });
         window.closeModal('modal-nv-emb'); window.showToast(f.id ? 'Embalagem atualizada!' : 'Embalagem criada!');
     } catch (e) { console.error(e); window.showToast(/permission/i.test(String(e?.code || e)) ? 'O Firebase não deixou salvar (regras do banco).' : 'Erro ao salvar a embalagem.', true); }
     window.mostrarLoading?.(false);
@@ -22369,7 +22450,7 @@ window.nvLancarEmb = function(id, tipo = 'producao', lid = '') {
     modalEst('modal-nv-lanc', l ? 'Editar lançamento' : corr ? 'Corrigir estoque' : 'Lançar entrada', `
         <label>Data</label><input type="date" id="nv-l-data" value="${nvEsc(l?.data || hojeISOEst())}">
         <label>Embalagem</label><select id="nv-l-emb" ${l || corr ? 'disabled' : ''}>${nvEmbs().map(e => `<option value="${e.id}" ${e.id === id ? 'selected' : ''}>${nvEsc(e.nome)}</option>`).join('')}</select>
-        <label>${corr ? `Quantas existem agora (no sistema: ${fmtEst(r.fisico || 0)})` : 'Quantidade que chegou'}</label><input type="text" inputmode="numeric" id="nv-l-q" value="${l ? nvEsc(String(l.qtd).replace('.', ',')) : ''}" placeholder="0">
+        <label>${corr ? `Quantas existem agora (no sistema: ${fmtEst(r.fisico || 0)})` : 'Quantidade que chegou'}</label><input type="text" inputmode="numeric" id="nv-l-q" value="${l ? nvEsc(String(l.qtd).replace('.', ',')) : ''}" placeholder="0">${corr ? `<p class="est-nota">${NV_DICA_CONT}</p>` : estAntesDaContagem(l) ? `<p class="est-nota">${NV_DICA_ANTES}</p>` : ''}
         <label>Observação (opcional)</label><textarea id="nv-l-obs" rows="2" placeholder="${corr ? 'Ex.: contagem' : 'Ex.: gráfica do centro'}">${nvEsc(l?.obs || '')}</textarea>
         <div class="est-bts"><button type="button" class="btn btn-outline" onclick="window.closeModal('modal-nv-lanc')">Cancelar</button><button type="button" class="btn btn-primary" onclick="window.nvSalvarLancEmb('${tipo}','${lid}')">${l ? 'Salvar' : corr ? 'Corrigir' : 'Lançar'}</button></div>`, 460);
     setTimeout(() => document.getElementById('nv-l-q')?.focus(), 300);
@@ -22378,9 +22459,9 @@ window.nvSalvarLancEmb = async function(tipo, lid) {
     const txt = document.getElementById('nv-l-q').value.trim(), id = document.getElementById('nv-l-emb').value, data = document.getElementById('nv-l-data').value || hojeISOEst(), obs = document.getElementById('nv-l-obs').value.trim();
     let q = numEstSimples(txt); if (!txt || !/^-?\d+([.,]\d+)?$/.test(txt)) return window.showToast('Coloque a quantidade.', true);
     try {
-        if (lid) { if (!q) return window.showToast('Coloque a quantidade.', true); await updateDoc(doc(db, EST_LANC, lid), { qtd: q, data, obs }); }
+        if (lid) { if (!q) return window.showToast('Coloque a quantidade.', true); await updateDoc(doc(db, EST_LANC, lid), estEdicaoLanc(window.__estLanc.find(x => x.id === lid) || {}, { qtd: q, data, obs })); }
         else {
-            if (tipo === 'ajuste') { const alvo = q; q -= nvCalcEmb().porEmb[id]?.fisico || 0; if (!q) return window.closeModal('modal-nv-lanc'); await addDoc(collection(db, EST_LANC), { itemId: id, qtd: q, tipo, data, obs: obs || `Corrigido para ${fmtEst(alvo)} un`, criadoEm: Date.now() }); }
+            if (tipo === 'ajuste') { const alvo = q; q -= nvCalcEmb().porEmb[id]?.fisico || 0; if (!q) return window.closeModal('modal-nv-lanc'); await addDoc(collection(db, EST_LANC), { itemId: id, qtd: q, tipo, data, obs: obs || `Corrigido para ${fmtEst(alvo)} un`, contado: alvo, criadoEm: Date.now() }); }
             else { if (!(q > 0)) return window.showToast('Coloque a quantidade que chegou.', true); await addDoc(collection(db, EST_LANC), { itemId: id, qtd: q, tipo, data, obs, criadoEm: Date.now() }); }
         }
         window.closeModal('modal-nv-lanc'); window.showToast('Estoque atualizado!');
@@ -22414,7 +22495,7 @@ window.nvSalvarPronto = async function() {
     const q = numEstSimples(document.getElementById('nv-p-q').value), vinculos = g.pids.map(pid => ({ produtoId: pid, nome: nomeProdutoEst(allProducts.find(p => p.id === pid)), consumo: 1 }));
     try {
         const r = await addDoc(collection(db, EST_ITENS), { nome: g.nome, classe: 'item', tipo: 'unidade', vinculos, produtos: g.pids, inicio: hojeISOEst(), criadoEm: Date.now() });
-        if (q > 0) await addDoc(collection(db, EST_LANC), { itemId: r.id, qtd: q, tipo: 'producao', data: hojeISOEst(), obs: 'Estoque inicial', criadoEm: Date.now() });
+        if (q > 0) await addDoc(collection(db, EST_LANC), { itemId: r.id, qtd: q, tipo: 'producao', data: hojeISOEst(), obs: 'Estoque inicial', contado: q, criadoEm: Date.now() });
         window.closeModal('modal-nv-pronto'); window.showToast('Item pronto criado!');
     } catch (e) { console.error(e); window.showToast('Erro ao salvar o item pronto.', true); }
 };
@@ -22485,7 +22566,7 @@ function nvHistEst(lista, q) {
     window.__estLanc.forEach(l => { const it = todos.find(x => x.id === l.itemId); if (it) G[l.tipo === 'ajuste' ? 'aj' : 'prod'].push({ it, data: l.data || '', v: Number(l.qtd) || 0, obs: l.obs || '', id: l.id, o: l.criadoEm || 0 }); });
     const pd = p => { const d = parseDataBR(p.Data_Entrega); return d ? isoDeDataEst(d) : ''; };
     window.__estItens.forEach(it => (calc.porItem[it.id]?.pedidos || []).forEach(x => G.ped.push({ it, data: pd(x.p), v: -x.uso, ped: x.p, det: `${x.nome} × ${fmtEst(x.qtd)} un`, o: parseHorario(x.p.Horario_Entrega) || 0 })));
-    window.__estEmb.forEach(it => (ce.porEmb[it.id]?.pedidos || []).forEach(x => G.ped.push({ it, data: pd(x.p), v: -x.q, ped: x.p, det: nvCx(x.q), o: parseHorario(x.p.Horario_Entrega) || 0 })));
+    window.__estEmb.forEach(it => [...(ce.porEmb[it.id]?.pedidos || []), ...(ce.porEmb[it.id]?.saidas || [])].forEach(x => G.ped.push({ it, data: pd(x.p), v: -x.q, ped: x.p, det: nvCx(x.q), o: parseHorario(x.p.Horario_Entrega) || 0 })));
     Object.keys(G).forEach(k => { G[k] = G[k].filter(r => !q || normEst([r.it.nome, r.obs, r.ped?.Nome_Cliente, r.det].join(' ')).includes(q)).sort((a, b) => String(b.data).localeCompare(String(a.data)) || b.o - a.o); });
     const at = window.__nvHA || 'prod', L = G[at];
     lista.innerHTML = `<div class="nv-fx">${nvFich([['prod', 'Produção', G.prod.length], ['ped', 'Pedidos', G.ped.length], ['aj', 'Ajustes manuais', G.aj.length]], at, 'window.nvHistAba')}<div class="nv-fx-c">${L.map(r => `<div class="nv-hx"><div class="nv-hx-t"><b>${nvEsc(r.it.nome)}</b><b class="${r.v >= 0 ? 'pos' : 'neg'}">${r.v >= 0 ? '+' : ''}${qtdEst(r.it, r.v)}</b></div><div class="nv-hx-m"><span>${isoParaBREst(r.data) || 'Sem data'}</span>${r.id ? `<div><button type="button" class="rd-ib ed" title="Editar" aria-label="Editar" onclick="${r.it.classe === 'embalagem' ? `window.nvLancarEmb('${r.it.id}','${at === 'aj' ? 'ajuste' : 'producao'}','${r.id}')` : `window.abrirEditarLancamento('${r.id}')`}">${nvIc('pen')}</button><button type="button" class="rd-ib del" title="Excluir" aria-label="Excluir" onclick="window.apagarLancamentoEstoque('${r.id}')">${nvIc('trash')}</button></div>` : ''}</div>
@@ -22499,7 +22580,7 @@ function nvPedidosEst(lista, q) {
     const mats = itens.map(it => { const r = calc.porItem[it.id] || {}, uso = rdUsoPeriodoEst(it, r), f = r.fisico || 0; return { it, uso, f, falta: Math.max(0, uso.total - f), sobra: Math.max(0, f - uso.total), gu: uso.unidades > 0 ? uso.total / uso.unidades : 0 }; }).filter(x => x.uso.total > 1e-9);
     const peds = new Map(), entrar = p => { let o = peds.get(p.ID_do_Pedido); if (!o) peds.set(p.ID_do_Pedido, o = { p, usos: [], faltas: new Map() }); return o; };
     mats.forEach(({ it, uso }) => uso.peds.forEach(x => entrar(x.p).usos.push({ it, uso: x.uso, nome: x.nome, qtd: Number(x.qtd) || 0 })));
-    (window.todosPedidos || []).forEach(p => { if (isPedidoExcluidoPainel(p)) return; const s = normalizarStatusPedidoFluxo(p.Status_do_Pedido || ''); if (s === 'Cancelado' || s === 'Entregue') return; const d = parseDataBR(p.Data_Entrega); if (!d || (d >= ini && d <= fim)) entrar(p); });
+    (window.todosPedidos || []).forEach(p => { if (isPedidoExcluidoPainel(p)) return; const s = normalizarStatusPedidoFluxo(p.Status_do_Pedido || ''); if (s === 'Cancelado' || estSaiu(s)) return; const d = parseDataBR(p.Data_Entrega); if (!d || (d >= ini && d <= fim)) entrar(p); });
     const mapa = mapaProdutosEst(), fila = [...peds.values()].sort((a, b) => quando(a.p) - quando(b.p)), resta = {}; mats.forEach(m => { resta[m.it.id] = Math.max(0, m.f); });
     fila.forEach(o => {
         const m = new Map(); o.usos.forEach(u => m.set(u.it.id, { it: u.it, uso: (m.get(u.it.id)?.uso || 0) + u.uso, un: (m.get(u.it.id)?.un || 0) + u.qtd }));
@@ -22523,21 +22604,17 @@ function nvPedidosEst(lista, q) {
     const fora = new Map(); if (at === 'pedidos') fila.forEach(o => o.linhas.filter(l => l.st !== 'usa').forEach(l => { const k = l.nome + (l.tam ? ` | ${l.tam}` : ''); fora.set(k, (fora.get(k) || 0) + l.qtd); }));
     const nUn = fila.reduce((a, o) => a + o.linhas.reduce((b, l) => b + l.qtd, 0), 0), nCx = fila.reduce((a, o) => a + (o.cx?.bx.length || 0), 0), nF = fila.filter(o => o.falta).length;
     const conta = at === 'pedidos' && fila.length ? `<div class="nv-conta"><span><b>${fila.length}</b> ${fila.length === 1 ? 'pedido' : 'pedidos'}</span><span><b>${fmtEst(nUn)}</b> ${nUn === 1 ? 'unidade' : 'unidades'}</span>${nCx ? `<span><b>${nCx}</b> ${nCx === 1 ? 'caixa' : 'caixas'}</span>` : ''}<span class="${nF ? 'r' : 'g'}">${nF ? `<b>${nF}</b> ${nF === 1 ? 'pedido com falta' : 'pedidos com falta'}` : 'O estoque atende todos'}</span></div>` : '';
-    const topo = base.length || fora.size ? `<div class="nv-topo-est">${conta}<div class="nv-qs">${quadro('Falta', 'f', 'r', 'Nada falta para estes pedidos.')}${quadro('Sobra', 's', 'g', 'Nada sobra depois destes pedidos.')}</div>${fora.size ? `<div class="nv-q n"><h3>Fora do estoque</h3><div class="nv-fora">${[...fora].map(([n, u]) => `<div><span>${nvEsc(n)}</span><b>${fmtEst(u)} un</b></div>`).join('')}</div></div>` : ''}</div>` : '';
+    const topo = base.length || fora.size ? `<div class="nv-topo-est">${conta}<div class="nv-qs ${fora.size ? 'tres' : ''}">${quadro('Falta', 'f', 'r', 'Nada falta para estes pedidos.')}${quadro('Sobra', 's', 'g', 'Nada sobra depois destes pedidos.')}${fora.size ? `<div class="nv-q n"><h3>Fora do estoque</h3><div class="nv-fora">${[...fora].sort((a, b) => a[0].localeCompare(b[0], 'pt-BR')).map(([n, u]) => `<div><span>${nvEsc(n)}</span><b>${fmtEst(u)} un</b></div>`).join('')}</div></div>` : ''}</div></div>` : '';
     let corpo = '';
     if (at === 'pedidos') {
         const vis = fila.filter(o => !soP || o.falta).filter(o => !q || normEst([o.p.Nome_Cliente, o.p.ID_do_Pedido, ...o.linhas.map(l => `${l.nome} ${l.tam}`), ...o.usos.map(u => u.it.nome), ...(o.cx?.bx || []).map(b => b.emb.nome), o.linhas.some(l => l.st === 'fora') ? 'fora do estoque' : ''].join(' ')).includes(q));
         corpo = vis.map(o => {
             const p = o.p, st = normalizarStatusPedidoFluxo(p.Status_do_Pedido || ''), d = parseDataBR(p.Data_Entrega), ab = (window.__nvCxAb = window.__nvCxAb || new Set()).has(p.ID_do_Pedido);
             const li = l => { const f = l.st === 'usa' && l.ids.map(id => o.faltas.get(id)).filter(Boolean)[0]; const un = f ? Math.min(l.qtd, f.un) : 0; return `<li class="${f ? 'f' : ''}"><b>${fmtEst(l.qtd)} un</b><span>${nvEsc(l.nome)}${l.tam ? `<small>${nvEsc(l.tam)}</small>` : ''}</span>${f ? `<em class="r">${nvIc('triangle-exclamation')} Falta ${fmtEst(un)} un</em>` : l.st === 'usa' ? `<i class="nv-okc">${nvIc('check')}</i>` : `<em class="n">${nvIc('circle-minus')} ${l.st === 'fora' ? 'Fora do estoque' : 'Não conta'}</em>`}</li>`; };
-            // Compilado do pedido: o que ele usa do estoque, por tipo, com o que falta e o que sobra depois dele.
-            const cl = (n, pr, te, f, sb) => `<li><span><b>${nvEsc(n)}</b><small>precisa ${pr} · tem ${te}</small></span><em class="${f ? 'r' : 'g'}">${f ? `${nvIc('triangle-exclamation')} Falta ${f}` : sb ? `Sobra ${sb}` : 'Na conta'}</em></li>`;
-            const cm = x => { const f = x.uso - x.tem, g = x.uso / x.un, pe = x.it.tipo === 'peso'; return cl(x.it.nome, qtdEst(x.it, x.uso), qtdEst(x.it, x.tem), f > 1e-9 ? qtdEst(x.it, f) + (pe ? ` / ${fmtEst(Math.ceil(f / g - 1e-9))} un` : '') : '', f < -1e-9 ? qtdEst(x.it, -f) + (pe ? ` / ${fmtEst(Math.floor(-f / g + 1e-9))} un` : '') : ''); };
-            const cols = [['Itens prontos', (o.comp || []).filter(x => nvClasse(x.it) === 'item').map(cm)], ['Materiais', (o.comp || []).filter(x => nvClasse(x.it) !== 'item').map(cm)], ['Embalagens', (o.cx?.usa || []).map(x => cl(x.e.nome, `${x.q} un`, `${x.tem} un`, x.q > x.tem ? `${x.q - x.tem} un` : '', x.tem > x.q ? `${x.tem - x.q} un` : ''))]].filter(c => c[1].length);
-            const comp = cols.length ? `<div class="nv-comp">${cols.map(([t, L]) => `<section><h4>${t}</h4><ul>${L.join('')}</ul></section>`).join('')}</div>` : '';
+            const fcx = (o.cx?.faltas || []).map(x => `<b>${x.f} ${nvEsc(x.nome)}</b>`).join(', ');
             return `<div class="nv-pe ${o.falta ? 'falta' : ''}"><div class="nv-pe-c"><div role="button" tabindex="0" onclick="window.rdVerPedidoCupom('${nvEsc(p.ID_do_Pedido)}')"><b>${nvEsc(p.Nome_Cliente || 'Cliente')}</b> <small>nº ${nvEsc(nvNumPedido(p))}</small><p>${d ? `${NV_DIAS[d.getDay()].slice(0, 3)}, ${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}` : 'Sem data'}${p.Horario_Entrega ? ` · ${nvHora(p.Horario_Entrega).replace(/^(\d+)h(\d*)$/, (_, h, m) => `${h.padStart(2, '0')}:${m || '00'}`)}` : ''}${d && d.getTime() < ini ? ' <em>antes do período</em>' : ''}</p></div><span class="nv-stp ${st === 'Pedido Recebido' ? 'a' : st === 'Pedidos Orçados' ? 'n' : ''}">${nvEsc(st === 'Pedidos Orçados' ? 'Orçamento' : st.replace(/^Pedido /, ''))}</span></div>
-                <ul>${o.linhas.map(li).join('') || '<li><span>Pedido sem itens cadastrados</span></li>'}</ul>${comp}
-                ${o.cx && (o.cx.bx.length || o.cx.resto.length) ? `<div class="nv-pe-x"><button type="button" aria-expanded="${ab}" onclick="window.nvAbreCx('${nvEsc(p.ID_do_Pedido)}')">${nvIc('boxes-stacked')} ${nvResumoCaixas(o.cx.bx.length)} ${nvIc(ab ? 'chevron-up' : 'chevron-down')}</button><button type="button" class="btn btn-outline" onclick="window.nvAjustarCaixas('${nvEsc(p.ID_do_Pedido)}')">Ajustar</button></div>${ab ? `<div class="nv-cxs">${o.cx.bx.map(nvHtmlCaixa).join('')}</div>` : ''}${nvAvisoCaixas({ ...o.cx, semCaixa: ab ? o.cx.semCaixa : [] })}` : ''}</div>`;
+                <ul>${o.linhas.map(li).join('') || '<li><span>Pedido sem itens cadastrados</span></li>'}</ul>
+                ${o.cx && (o.cx.bx.length || o.cx.resto.length) ? `<div class="nv-pe-x"><button type="button" aria-expanded="${ab}" onclick="window.nvAbreCx('${nvEsc(p.ID_do_Pedido)}')">${nvIc('boxes-stacked')} ${nvResumoCaixas(o.cx.bx.length)} ${nvIc(ab ? 'chevron-up' : 'chevron-down')}</button><button type="button" class="btn btn-outline" onclick="window.nvAjustarCaixas('${nvEsc(p.ID_do_Pedido)}')">Ajustar</button></div>${ab ? `<div class="nv-cxs">${o.cx.bx.map(nvHtmlCaixa).join('')}</div>` : ''}${fcx ? `<div class="nv-av r">Falta em estoque: ${fcx}.</div>` : ''}${nvAvisoCaixas({ ...o.cx, semCaixa: ab ? o.cx.semCaixa : [] })}` : ''}</div>`;
         }).join('') || `<div class="rd-nada">Nenhum pedido${soP ? ' com pendência' : ''} ${q ? 'nesta busca' : `de ${nvEsc(textoPeriodoEst())}`}.</div>`;
     } else {
         const cab = t => `<div class="rd-bxh rd-eb-h nv-pm-h"><span>${t}</span><span>Precisa</span><span>Em estoque</span><span>Situação</span></div>`;
@@ -23484,13 +23561,14 @@ window.nvCatsItem = function(p) {
 })();
 
 // ---------- Escolher itens, categorias e cardápios: quadro com marcação e etiquetas ----------
-window.rdSeletor = function({ titulo, itens, marcados, aoAplicar, unico }) {
+window.rdSeletor = function({ titulo, itens, marcados, aoAplicar, unico, busca, rotulo, todos }) {
     window.__rdSel = { itens, marcados: new Set(marcados), aoAplicar, busca: '', unico: !!unico };
     let m = nvId('rd-modal-seletor');
-    if (!m) { m = document.createElement('div'); m.id = 'rd-modal-seletor'; m.className = 'modal'; m.addEventListener('click', e => { if (e.target === m) window.closeModal('rd-modal-seletor'); }); document.body.appendChild(m); }
+    if (!m) { m = document.createElement('div'); m.id = 'rd-modal-seletor'; m.className = 'modal'; m.addEventListener('click', e => { if (e.target === m) window.closeModal('rd-modal-seletor'); }); }
+    document.body.appendChild(m); // sempre por cima da janela que o abriu
     const oq = /categoria/i.test(titulo) && !/^Cardápios/i.test(titulo) ? 'categoria' : /cardápio/i.test(titulo) ? 'cardápio' : /item|itens|produto/i.test(titulo) ? 'item' : 'nome';
     m.innerHTML = `<div class="nv-jan" style="--w:460px" role="dialog" aria-label="${nvEsc(titulo)}"><div class="nv-jan-h"><h3>${titulo}</h3><button type="button" class="nv-jan-x" aria-label="Fechar" onclick="window.closeModal('rd-modal-seletor')">${nvIc('xmark')}</button></div>
-        <div class="nv-jan-b">${itens.length > 5 ? `<input type="search" class="nv-busca" id="rd-sel-q" placeholder="Buscar ${oq}..." oninput="window.__rdSel.busca=this.value; window.rdSelLista()">` : ''}<div class="nv-sx"><div class="nv-sx-t"><span>${{ categoria: 'Categorias', 'cardápio': 'Cardápios', item: 'Itens' }[oq] || 'Lista'}</span><small id="rd-sel-cont"></small></div><div id="rd-sel-lista" class="nv-sx-l"></div></div></div>
+        <div class="nv-jan-b">${itens.length > 5 ? `<input type="search" class="nv-busca" id="rd-sel-q" placeholder="Buscar ${busca || oq}..." oninput="window.__rdSel.busca=this.value; window.rdSelLista()">` : ''}<div class="nv-sx"><div class="nv-sx-t"><span>${rotulo || { categoria: 'Categorias', 'cardápio': 'Cardápios', item: 'Itens' }[oq] || 'Lista'}</span><small id="rd-sel-cont"></small></div>${todos ? '<button type="button" class="nv-lk nv-sel-td" id="rd-sel-todos" onclick="window.rdSelTodos()"></button>' : ''}<div id="rd-sel-lista" class="nv-sx-l"></div></div></div>
         <div class="nv-jan-r"><button type="button" class="nv-b2" onclick="window.closeModal('rd-modal-seletor')">Cancelar</button><button type="button" class="nv-b1" onclick="window.rdSelAplicar()">Salvar</button></div></div>`;
     window.openModal('rd-modal-seletor'); window.rdSelLista();
 };
@@ -23499,7 +23577,9 @@ window.rdSelLista = function() {
     const conta = () => { const n = st.marcados.size, f = /^(Categorias)$/.test(document.querySelector('#rd-modal-seletor .nv-sx-t span')?.textContent) ? 'a' : 'o'; nvId('rd-sel-cont').textContent = `${n} marcad${f}${n === 1 ? '' : 's'}`; };
     const vis = st.itens.filter(i => !q || normEst(`${i.nome} ${i.sub || ''} ${i.extra || ''}`).includes(q));
     nvId('rd-sel-lista').innerHTML = vis.map(i => { const ps = String(i.sub || '').split(/,\s*|\s*·\s*/).filter(Boolean), tg = ps.length && ps.every(x => cs.has(normEst(x))) ? ps.map(x => nvTagCard(cs.get(normEst(x)))).join('') : i.sub ? `<small>${nvEsc(i.sub)}</small>` : ''; return `<label class="nv-sx-i ${st.marcados.has(i.k) ? 'on' : ''}"><input type="checkbox" ${st.marcados.has(i.k) ? 'checked' : ''} onchange="window.rdSelMarcar(this, ${rdArg(i.k)})"><span>${nvEsc(i.nome)}</span>${tg}</label>`; }).join('') || '<small class="nv-det-z">Nada encontrado.</small>';
-    conta(); window.__nvSelConta = conta;
+    const td = nvId('rd-sel-todos'), pinta = () => { conta(); if (td) { td.hidden = !vis.length; const on = vis.every(i => st.marcados.has(i.k)); td.textContent = `${on ? 'Desmarcar' : 'Marcar'} ${q ? `os ${vis.length} encontrados` : 'todos'}`; } };
+    window.rdSelTodos = () => { const on = vis.every(i => st.marcados.has(i.k)); vis.forEach(i => on ? st.marcados.delete(i.k) : st.marcados.add(i.k)); window.rdSelLista(); };
+    pinta(); window.__nvSelConta = pinta;
 };
 window.rdSelMarcar = function(cb, k) {
     const st = window.__rdSel;
