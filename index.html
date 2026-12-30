@@ -30,6 +30,8 @@
         }
         @font-face { font-family: 'Basic Choice'; src: url('fonts/Basic Choice 2.ttf') format('truetype'); font-display: swap; }
         @font-face { font-family: 'Cocogoose'; src: url('fonts/Cocogoose-Pro-Darkmode-trial.ttf') format('truetype'); font-display: swap; }
+        /* a Cocogoose não tem números: eles vêm desta */
+        @font-face { font-family: 'Cocogoose'; src: url('fonts/numeros-titulo.woff2') format('woff2'); font-display: swap; unicode-range: U+25,U+30-39; }
 
         * { margin: 0; padding: 0; box-sizing: border-box; }
         body { background-color: var(--favu-beige); color: var(--favu-green); font-family: 'Cocogoose', sans-serif; padding: 0; margin: 0; overflow-y: auto;}
@@ -5704,15 +5706,7 @@ html body #t-horarios .excecoes-grade .excecao-card-cardapio { align-self: flex-
     </div>
 
     <div id="custom-confirm" class="modal" style="z-index: 100000;" onclick="if(event.target === this) { this.classList.remove('show'); setTimeout(()=>this.style.display='none', 300); }">
-        <div class="popup-conteudo" style="max-width: 400px; padding: 30px;">
-            <button class="close-modal" onclick="document.getElementById('custom-confirm').classList.remove('show'); setTimeout(()=>document.getElementById('custom-confirm').style.display='none', 300)">&times;</button>
-            <h3 id="confirm-title">Atenção</h3>
-            <p id="confirm-msg"></p>
-            <div style="display: flex; gap: 10px;">
-                <button class="btn btn-secondary" style="flex:1;" onclick="document.getElementById('custom-confirm').classList.remove('show'); setTimeout(()=>document.getElementById('custom-confirm').style.display='none', 300)">Cancelar</button>
-                <button id="confirm-btn" class="btn btn-primary" style="flex:1;">Confirmar</button>
-            </div>
-        </div>
+        <div class="nv-dlg" role="alertdialog"><button type="button" class="nv-dlg-x" aria-label="Fechar" onclick="document.getElementById('custom-confirm').classList.remove('show'); setTimeout(()=>document.getElementById('custom-confirm').style.display='none', 300)"><i class="fas fa-xmark"></i></button><h3 id="confirm-title">Atenção</h3><p id="confirm-msg"></p><div class="nv-dlg-r"><button type="button" class="nv-b2" onclick="document.getElementById('custom-confirm').classList.remove('show'); setTimeout(()=>document.getElementById('custom-confirm').style.display='none', 300)">Cancelar</button><button type="button" id="confirm-btn" class="nv-b1">Confirmar</button></div></div>
     </div>
 
     <!-- NOVO (2026-08): ao excluir um lançamento de gasto parcelado, permite escolher entre
@@ -5739,34 +5733,25 @@ html body #t-horarios .excecoes-grade .excecao-card-cardapio { align-self: flex-
         <div style="margin-bottom: 5px; text-align: left; position: relative;">
             <label style="font-family: 'Cocogoose', sans-serif; font-size: 0.8rem; text-transform: uppercase;">Senha</label>
             <div style="position: relative; display: flex; align-items: center;">
-                <input type="password" id="login-pass" placeholder="Senha" style="padding-right: 40px;">
+                <input type="password" id="login-pass" placeholder="Sua senha" style="padding-right: 40px;">
                 <button type="button" onclick="window.togglePasswordVisibility()" style="position: absolute; right: 10px; background: none; border: none; color: var(--favu-rust); cursor: pointer; font-size: 1.1rem; padding: 5px;">
                     <i id="eye-icon" class="fas fa-eye"></i>
                 </button>
             </div>
+            <a href="#" class="nv-esq" onclick="window.abrirModalRecuperarSenha(); return false;">Esqueci minha senha</a>
         </div>
-        <div style="text-align: right; margin-bottom: 20px;">
-            <a href="#" onclick="window.abrirModalRecuperarSenha(); return false;" style="font-family: 'Arial', sans-serif; font-size: 0.85rem; color: var(--favu-moss); text-decoration: underline;">Esqueci minha senha</a>
-        </div>
-        <p id="login-error" style="color: #E60000; font-size: 0.85rem; display: none; margin-bottom: 15px; font-family: 'Cocogoose', sans-serif;">Login ou senha incorretos.</p>
+        <p id="login-error" style="color: #E60000; font-size: 0.85rem; display: none; margin-bottom: 15px; font-family: 'Cocogoose', sans-serif;">E-mail ou senha incorretos. Confira e tente de novo.</p>
         <button class="btn btn-primary" style="width: 100%; font-size: 1.3rem; padding: 15px;" onclick="window.fazerLogin()">Entrar</button>
     </div>
 
     <div id="modal-recuperar-senha" class="modal" style="z-index: 100000;" onclick="if(event.target === this) window.closeModal('modal-recuperar-senha')">
-        <div class="popup-conteudo" style="max-width: 400px; padding: 35px 30px 30px 30px; text-align: left; position: relative;">
-            <button class="close-modal" style="position: absolute; right: 20px; top: 15px;" onclick="window.closeModal('modal-recuperar-senha')">&times;</button>
-            
-            <h3 style="color: var(--favu-rust); font-family: 'Cocogoose', sans-serif !important; font-size: 1.6rem; margin:0 0 15px 0;">Recuperar senha</h3>
-            
-            <p style="margin: 0 0 20px 0; font-family: var(--font-numbers); font-size: 1rem; color: var(--favu-moss); line-height: 1.4;">
-                Digite seu e-mail abaixo. Enviaremos um link seguro para você criar uma nova senha.
-            </p>
-            
-            <input type="email" id="recuperar-email" placeholder="Digite seu e-mail..." style="margin-bottom: 15px; width: 100%; box-sizing: border-box;">
-            
-            <p id="recuperar-msg" style="display: none; font-family: var(--font-numbers); font-size: 0.95rem; margin-bottom: 15px; font-weight: bold; text-align: center;"></p>
-            
-            <button class="btn btn-primary" id="btn-enviar-recuperacao" style="width: 100%; justify-content: center;" onclick="window.enviarEmailRecuperacao()">Enviar link de acesso</button>
+        <div class="popup-conteudo nv-rec">
+            <button class="close-modal" aria-label="Fechar" onclick="window.closeModal('modal-recuperar-senha')">&times;</button>
+            <h3>Recuperar senha</h3>
+            <label for="recuperar-email">E-mail</label>
+            <input type="email" id="recuperar-email" placeholder="seu@email.com">
+            <p id="recuperar-msg" style="display: none;"></p>
+            <button class="btn btn-primary" id="btn-enviar-recuperacao" onclick="window.enviarEmailRecuperacao()">Enviar link de acesso</button>
         </div>
     </div>
 
@@ -6041,7 +6026,7 @@ html body #t-horarios .excecoes-grade .excecao-card-cardapio { align-self: flex-
             <div id="t-tema" class="tab-pane">
                 <!-- 2026-10-15: o tema é um dado de cada página. Escolha a página e abra o
                      tema: o editor mostra os botões, textos, cores e imagens só daquela página. -->
-                <div class="rd-topo"><h1 class="rd-tit">Layout do site</h1><div class="rd-topo-acoes"><button type="button" class="btn btn-primary rd-btn-topo" onclick="window.abrirEditorTema()" title="Novo tema"><i class="fas fa-plus"></i><span>Novo tema</span></button></div></div>
+                <div class="rd-topo"><h1 class="rd-tit">Layout<em class="nv-so-d"> do site</em></h1><div class="rd-topo-acoes"><button type="button" class="btn btn-primary rd-btn-topo" onclick="window.abrirEditorTema()" title="Novo tema"><i class="fas fa-plus"></i><span>Novo tema</span></button></div></div>
                 <section class="secao-aba rd-temas" id="secao-temas">
                     <h3 class="rd-sec-tit" id="titulo-temas-layout">Temas</h3>
                     <div id="lista-temas" class="temas-grid"></div>
@@ -6292,7 +6277,7 @@ html body #t-horarios .excecoes-grade .excecao-card-cardapio { align-self: flex-
                             </div>
                             <div class="filter-item" id="gastos-filtro-busca-wrap">
                                 <label>Buscar</label>
-                                <input type="text" id="gastos-busca" class="search-bar" placeholder="Buscar..." oninput="window.filtrarBuscaGastos()">
+                                <input type="text" id="gastos-busca" class="search-bar" placeholder="Buscar item..." oninput="window.filtrarBuscaGastos()">
                             </div>
                             <div class="filter-item" id="gastos-filtro-periodo-wrap" style="display:none;">
                                 <label>Período</label>
@@ -6503,82 +6488,41 @@ html body #t-horarios .excecoes-grade .excecao-card-cardapio { align-self: flex-
         </div>
 
     <div id="modal-orcamento-pedido" class="modal" onclick="if(event.target === this) window.closeModal('modal-orcamento-pedido')">
-        <div class="popup-conteudo orc-popup orc-resumo-popup" style="max-width: 500px;">
-            <span class="fechar" onclick="window.closeModal('modal-orcamento-pedido')">&times;</span>
-            <h2 class="font-display">Resumo do orçamento</h2>
-            <div id="popup-resumo-itens-orc" class="resumo-itens"></div>
-            <button type="button" class="btn btn-outline orc-outro-item-btn" onclick="window.abrirOutroItemOrcamento()"><i class="fas fa-pen-to-square"></i> Lançamento manual</button>
-
-            <div id="orc-cupom-container" style="border: 1px dashed rgba(29, 40, 20, 0.3); border-radius: 12px; padding: 20px 15px 12px 15px; position: relative; margin: 25px 0 15px 0; text-align: center; background: transparent;">
-                <strong style="position: absolute; top: -10px; left: 50%; transform: translateX(-50%); background: var(--favu-card); padding: 0 10px; color: var(--text-dark); font-family: 'Basic Choice', cursive; font-size: 1rem; font-weight: normal; text-transform: uppercase; white-space: nowrap;">CUPOM</strong>
-                <div class="orc-cupom-input-row">
-                    <input type="text" id="orc-cupom" placeholder="Código do cupom" oninput="window.resetarCupomOrcamento()">
-                    <button type="button" id="orc-cupom-check" onclick="window.validarCupomOrcamento()" title="Aplicar cupom"><i class="fas fa-check"></i></button>
+        <div class="nv-jan" style="--w:504px" role="dialog" aria-label="Resumo do orçamento">
+            <div class="nv-jan-h"><h3>Resumo do orçamento</h3><button type="button" class="nv-jan-x" aria-label="Fechar" onclick="window.closeModal('modal-orcamento-pedido')"><i class="fas fa-xmark"></i></button></div>
+            <div class="nv-jan-b">
+                <div id="popup-resumo-itens-orc"></div>
+                <button type="button" class="nv-tracejado" onclick="window.abrirOutroItemOrcamento()"><i class="fas fa-pen"></i>Lançamento manual</button>
+                <div class="nv-cupdesc">
+                    <div class="nv-c"><label for="orc-cupom">Cupom</label><div class="nv-lin"><input type="text" id="orc-cupom" placeholder="Código do cupom" oninput="window.resetarCupomOrcamento()"><button type="button" class="nv-sq" id="orc-cupom-check" onclick="window.validarCupomOrcamento()" title="Aplicar cupom" aria-label="Aplicar cupom"><i class="fas fa-check"></i></button></div></div>
+                    <div class="nv-c"><label for="orc-desconto">Desconto (R$)</label><input type="number" step="0.01" min="0" id="orc-desconto" placeholder="0" value="0" oninput="window.calcOrcamentoTotal()"></div>
+                    <div id="orc-cupom-status" class="edit-cupom-status"></div>
                 </div>
-                <div id="orc-cupom-status" class="edit-cupom-status"></div>
-            </div>
-
-            <div id="desconto-container" style="border: 1px dashed rgba(29, 40, 20, 0.3); border-radius: 12px; padding: 20px 15px 12px 15px; position: relative; margin: 25px 0 15px 0; text-align: center; background: transparent;">
-                <strong style="position: absolute; top: -10px; left: 50%; transform: translateX(-50%); background: var(--favu-card); padding: 0 10px; color: var(--text-dark); font-family: 'Basic Choice', cursive; font-size: 1rem; font-weight: normal; text-transform: uppercase; white-space: nowrap;">DESCONTO (R$)</strong>
-                <div style="display: flex; gap: 8px; justify-content: center;">
-                    <input type="number" step="0.01" id="orc-desconto" placeholder="0.00" value="0" oninput="window.calcOrcamentoTotal()" style="flex: 1; min-width: 130px; border: 1px solid rgba(29, 40, 20, 0.2); border-radius: 30px; padding: 8px 12px; font-family: 'Basic Choice', cursive !important; font-size: 1rem; color: var(--text-dark); text-align: center; outline: none;">
-                </div>
-            </div>
-            <div class="resumo-footer-area">
-                <div class="resumo-total rd-orc-totais">
+                <div class="rd-orc-totais">
                     <div class="rd-ot-lin rd-ot-bruto"><span>Subtotal</span><span>R$ <span id="orc-bruto-txt">0,00</span></span></div>
                     <div class="rd-ot-lin rd-ot-neg" id="rd-ot-cupom" style="display:none"><span>Cupom</span><span>- R$ <b>0,00</b></span></div>
                     <div class="rd-ot-lin rd-ot-neg" id="rd-ot-desc" style="display:none"><span>Desconto</span><span>- R$ <b>0,00</b></span></div>
-                    <div class="rd-ot-lin rd-ot-total"><span>Total</span><span>R$ <span id="orc-liquido-txt">0,00</span></span></div>
+                    <div class="rd-ot-lin rd-ot-total"><span>Total pedido</span><b>R$ <span id="orc-liquido-txt">0,00</span></b></div>
                 </div>
             </div>
-            <div class="popup-footer-actions">
-                <div class="popup-footer-actions-top">
-                    <button type="button" class="btn btn-outline rd-orc-b2" onclick="window.closeModal('modal-orcamento-pedido')"><i class="fas fa-plus"></i> Adicionar itens</button>
-                    <button type="button" class="btn btn-primary rd-orc-b1" onclick="window.avancarDadosCliente()">Dados do cliente <i class="fas fa-arrow-right"></i></button>
-                </div>
-            </div>
+            <div class="nv-jan-r"><button type="button" class="nv-b2" onclick="window.closeModal('modal-orcamento-pedido')"><i class="fas fa-plus"></i>Adicionar itens</button><button type="button" class="nv-b1" onclick="window.avancarDadosCliente()">Dados do cliente<i class="fas fa-arrow-right"></i></button></div>
         </div>
     </div>
 
     <div id="modal-orcamento-cliente" class="modal" onclick="if(event.target === this) window.closeModal('modal-orcamento-cliente')">
-        <div class="popup-conteudo orc-popup orc-cliente-popup" style="max-width: 500px;">
-            <span class="fechar" onclick="window.closeModal('modal-orcamento-cliente')">&times;</span>
-            <h2 class="font-display">Dados do cliente</h2>
-            <div class="orc-popup-scroll">
-            <form id="form-pedido-orc">
-                <div class="input-group">
-                    <label>Nome do cliente</label>
-                    <input type="text" id="orc-nome" placeholder="Nome do cliente">
+        <div class="nv-jan" style="--w:500px" role="dialog" aria-label="Dados do cliente">
+            <div class="nv-jan-h"><h3>Dados do cliente</h3><button type="button" class="nv-jan-x" aria-label="Fechar" onclick="window.closeModal('modal-orcamento-cliente')"><i class="fas fa-xmark"></i></button></div>
+            <form id="form-pedido-orc" class="nv-jan-b nv-largo" onsubmit="return false">
+                <div class="nv-c"><label for="orc-nome">Nome do cliente</label><input type="text" id="orc-nome" placeholder="Nome do cliente"></div>
+                <div class="nv-c"><label for="orc-tel">WhatsApp</label><div class="nv-lin"><input type="tel" id="orc-tel" placeholder="(DDD) 9XXXX-XXXX" autocomplete="tel"><button type="button" class="nv-sq nv-agenda rd-agenda-btn" onclick="window.buscarContato()" title="Agenda" aria-label="Agenda"><i class="fas fa-address-book"></i></button></div></div>
+                <div class="nv-dupla">
+                    <div class="nv-c nv-cal-c"><label>Data</label><input type="date" id="orc-data" data-nv-cal></div>
+                    <div class="nv-c"><label for="orc-hora">Horário</label><input type="text" id="orc-hora" placeholder="hh:mm" class="time-free-input" inputmode="numeric" autocomplete="off" maxlength="5" oninput="window.formatarCampoHoraPedido(this)" onblur="window.normalizarCampoHoraPedido(this)"></div>
                 </div>
-                <div class="input-group">
-                    <label>WhatsApp</label>
-                    <div style="display: flex; gap: 5px;">
-                        <input type="tel" id="orc-tel" placeholder="(DDD) 9XXXX-XXXX" autocomplete="tel">
-                        <button type="button" class="btn btn-secondary rd-agenda-btn" onclick="window.buscarContato()" title="Agenda" aria-label="Agenda"><i class="fas fa-address-book"></i></button>
-                    </div>
-                </div>
-                <div class="form-grid-2" style="margin-bottom: 0;">
-                    <div class="input-group"><label>Data</label><input type="date" id="orc-data"></div>
-                    <div class="input-group"><label>Horário</label><input type="text" id="orc-hora" class="time-free-input" inputmode="numeric" autocomplete="off" maxlength="5" oninput="window.formatarCampoHoraPedido(this)" onblur="window.normalizarCampoHoraPedido(this)"></div>
-                </div>
-                <div class="input-group">
-                    <label>Pagamento</label>
-                    <select id="orc-pag"><option value="">Selecione...</option><option value="A confirmar">A confirmar</option><option value="Crédito Link">Crédito link</option><option value="Crédito Retirada">Crédito retirada</option><option value="Débito">Débito</option><option value="Dinheiro">Dinheiro</option><option value="Pix">Pix</option></select>
-                </div>
-<div class="input-group">
-                    <label>Observações</label>
-                    <textarea id="orc-obs" placeholder="Ex.: retirar itens, alergias etc." rows="2"></textarea>
-                </div>
+                <div class="nv-c"><label for="orc-pag">Pagamento</label><select id="orc-pag"><option value="">Selecione...</option><option value="A confirmar">A confirmar</option><option value="Crédito Link">Crédito link</option><option value="Crédito Retirada">Crédito retirada</option><option value="Débito">Débito</option><option value="Dinheiro">Dinheiro</option><option value="Pix">Pix</option></select></div>
+                <div class="nv-c"><label for="orc-obs">Observações</label><textarea id="orc-obs" placeholder="Ex.: retirar itens, alergias etc." rows="2"></textarea></div>
             </form>
-            <div class="popup-footer-actions">
-                <div class="popup-footer-actions-top">
-                    <button type="button" class="btn btn-outline rd-orc-b2" onclick="window.voltarResumoOrcamento()"><i class="fas fa-arrow-left"></i> Resumo</button>
-                    <button type="button" class="btn btn-outline rd-orc-b2" onclick="window.closeModal('modal-orcamento-cliente')"><i class="fas fa-plus"></i> Adicionar itens</button>
-                </div>
-                <button type="button" class="btn-primary-large" onclick="window.gerarOrcamentoWA()"><i class="fab fa-whatsapp"></i> Gerar orçamento</button>
-            </div>
-            </div>
+            <div class="nv-jan-r nv-col"><div><button type="button" class="nv-b2" onclick="window.voltarResumoOrcamento()"><i class="fas fa-arrow-left"></i>Resumo</button><button type="button" class="nv-b2" onclick="window.closeModal('modal-orcamento-cliente')"><i class="fas fa-plus"></i>Adicionar itens</button></div><button type="button" class="nv-b1" onclick="window.gerarOrcamentoWA()"><i class="fab fa-whatsapp"></i>Gerar orçamento</button></div>
         </div>
     </div>
 
@@ -6661,7 +6605,7 @@ html body #t-horarios .excecoes-grade .excecao-card-cardapio { align-self: flex-
                     <h4 class="font-display" style="color: var(--favu-moss); margin-top: 20px; margin-bottom: 10px; font-size: 1.5rem; border-bottom: 1px dashed #ccc; padding-bottom: 5px;">Tamanhos e Valores</h4>
                     <div class="form-grid" style="grid-template-columns: repeat(auto-fit, minmax(100px, 1fr)); background: rgba(224, 159, 65, 0.05); padding: 15px; border-radius: 10px; border: 1px dashed rgba(224, 159, 65, 0.3);">
                         <div id="e-tam-container"><label>Tamanho</label><input type="text" id="e-tam" placeholder="Ex: P, M"></div>
-                        <div><label>Mín. Individual</label><input type="number" id="e-min" placeholder="Ex: 10"></div>
+                        <div><label>Mínimo por item</label><input type="number" id="e-min" placeholder="Ex: 10"></div>
                         <div><label>Preço (R$)</label><input type="number" step="0.01" id="e-preco" required></div>
                     </div>
                     <div id="e-outros-tamanhos-wrap" style="display:none; margin-top:12px;">
@@ -6949,96 +6893,27 @@ html body #t-horarios .excecoes-grade .excecao-card-cardapio { align-self: flex-
     </div>
 
     <div id="bulk-move-modal" class="modal-direct">
-        <div class="modal-content modal-content-small" style="text-align:center;">
-            <div class="modal-body">
-                <h3 style="color:var(--favu-rust); font-family:'Basic Choice', cursive; margin-bottom:15px;">Mover pedidos</h3>
-                <label for="bulk-move-select">Etapa</label>
-                <select id="bulk-move-select" style="width:100%; margin: 10px 0 20px 0;"></select>
-                <div style="display:flex; gap:10px;">
-                    <button class="btn btn-outline" style="flex:1;" onclick="document.getElementById('bulk-move-modal').style.display='none'">Cancelar</button>
-                    <button class="btn btn-primary" style="flex:1;" onclick="window.executarBulkMove()">Mover</button>
-                </div>
-            </div>
-        </div>
+        <div class="nv-dlg" role="dialog"><h3>Mover pedidos</h3><p class="nv-sel-n"></p><label for="bulk-move-select">Etapa</label><select id="bulk-move-select"></select><div class="nv-dlg-r"><button type="button" class="nv-b2" onclick="document.getElementById('bulk-move-modal').style.display='none'">Cancelar</button><button type="button" class="nv-b1" onclick="window.executarBulkMove()">Mover</button></div></div>
     </div>
 
     <div id="bulk-payment-modal" class="modal-direct">
-        <div class="modal-content modal-content-small" style="text-align:center;">
-            <div class="modal-body">
-                <h3 style="color:var(--favu-rust); font-family:'Basic Choice', cursive; margin-bottom:15px;">Alterar pagamento</h3>
-                <label for="bulk-payment-select">Status do pagamento</label>
-                <select id="bulk-payment-select" style="width:100%; margin: 10px 0 20px 0;">
-                    <option value="Pendente">Pendente</option><option value="Pago 50%">Pago 50%</option><option value="Pago 100%">Pago 100%</option>
-                </select>
-                <div style="display:flex; gap:10px;">
-                    <button class="btn btn-outline" style="flex:1;" onclick="document.getElementById('bulk-payment-modal').style.display='none'">Cancelar</button>
-                    <button class="btn btn-primary" style="flex:1;" onclick="window.executarBulkPayment()">Alterar</button>
-                </div>
-            </div>
-        </div>
+        <div class="nv-dlg" role="dialog"><h3>Alterar status</h3><p class="nv-sel-n"></p><label for="bulk-payment-select">Status do pagamento</label><select id="bulk-payment-select"><option value="Pendente">Pendente</option><option value="Pago 50%">Pago 50%</option><option value="Pago 100%">Pago 100%</option></select><div class="nv-dlg-r"><button type="button" class="nv-b2" onclick="document.getElementById('bulk-payment-modal').style.display='none'">Cancelar</button><button type="button" class="nv-b1" onclick="window.executarBulkPayment()">Alterar</button></div></div>
     </div>
 
     <div id="date-picker-modal" class="modal-direct" onclick="if(event.target === this) window.closeDatePicker()">
-        <div class="date-picker-content">
-            <div class="date-picker-header">
-                <button class="date-picker-nav" onclick="window.mudarMes(-1)">‹</button>
-                <div id="month-year-display"></div>
-                <button class="date-picker-nav" onclick="window.mudarMes(1)">›</button>
-            </div>
-            <div class="date-picker-calendar" id="calendar-grid"></div>
-            <div style="display:flex; flex-direction:column; gap:10px;">
-                <div class="date-picker-buttons-row">
-                    <button class="date-picker-btn" style="background:#A5D6A7; color:#1D2814;" onclick="window.filtrarEstaSemana()">ESTA SEMANA</button>
-                    <button class="date-picker-btn" style="background:var(--favu-green);" onclick="window.filtrarProximaSemana()">PRÓXIMA SEMANA</button>
-                </div>
-                <div class="date-picker-buttons-row">
-                    <button class="date-picker-btn" style="background:var(--favu-rust);" onclick="window.filtrarMesAnterior()">MÊS ANTERIOR</button>
-                    <button class="date-picker-btn" style="background:#E60000;" onclick="window.filtrarEsteMes()">ESTE MÊS</button>
-                </div>
-            </div>
-        </div>
+        <div class="nv-dlg nv-dlg-cal" role="dialog"><div class="nv-dc-t"><button type="button" aria-label="Mês anterior" onclick="window.mudarMes(-1)"><i class="fas fa-chevron-left"></i></button><b id="month-year-display"></b><button type="button" aria-label="Próximo mês" onclick="window.mudarMes(1)"><i class="fas fa-chevron-right"></i></button></div><div class="date-picker-calendar nv-dc-g" id="calendar-grid"></div><div class="nv-dc-q"><button type="button" onclick="window.filtrarEstaSemana()">Esta semana</button><button type="button" onclick="window.filtrarProximaSemana()">Próxima semana</button><button type="button" onclick="window.filtrarMesAnterior()">Mês anterior</button><button type="button" onclick="window.filtrarEsteMes()">Este mês</button></div></div>
     </div>
 
     <div id="gastos-date-picker-modal" class="modal-direct" onclick="if(event.target === this) window.closeGastosDatePicker()">
-        <div class="date-picker-content">
-            <div class="date-picker-header">
-                <button class="date-picker-nav" onclick="window.mudarMesGastosCalendar(-1)">‹</button>
-                <div id="gastos-month-year-display"></div>
-                <button class="date-picker-nav" onclick="window.mudarMesGastosCalendar(1)">›</button>
-            </div>
-            <div class="date-picker-calendar" id="gastos-calendar-grid"></div>
-            <div style="display:flex; flex-direction:column; gap:10px;">
-                <div class="date-picker-buttons-row">
-                    <button class="date-picker-btn" style="background:var(--favu-moss);" onclick="window.gastosFiltrarSemanaPassada()">SEMANA PASSADA</button>
-                    <button class="date-picker-btn" style="background:#A5D6A7; color:#1D2814;" onclick="window.gastosFiltrarEstaSemana()">ESTA SEMANA</button>
-                </div>
-                <div class="date-picker-buttons-row">
-                    <button class="date-picker-btn" style="background:var(--favu-rust);" onclick="window.gastosFiltrarMesAnterior()">MÊS ANTERIOR</button>
-                    <button class="date-picker-btn" style="background:#E60000;" onclick="window.gastosFiltrarEsteMes()">ESTE MÊS</button>
-                </div>
-            </div>
-        </div>
+        <div class="nv-dlg nv-dlg-cal" role="dialog"><div class="nv-dc-t"><button type="button" aria-label="Mês anterior" onclick="window.mudarMesGastosCalendar(-1)"><i class="fas fa-chevron-left"></i></button><b id="gastos-month-year-display"></b><button type="button" aria-label="Próximo mês" onclick="window.mudarMesGastosCalendar(1)"><i class="fas fa-chevron-right"></i></button></div><div class="date-picker-calendar nv-dc-g" id="gastos-calendar-grid"></div><div class="nv-dc-q"><button type="button" onclick="window.gastosFiltrarEstaSemana()">Esta semana</button><button type="button" onclick="window.gastosFiltrarSemanaPassada()">Semana passada</button><button type="button" onclick="window.gastosFiltrarMesAnterior()">Mês anterior</button><button type="button" onclick="window.gastosFiltrarEsteMes()">Este mês</button></div></div>
     </div>
 
     <div id="whatsapp-confirm-modal" class="modal-direct" onclick="if(event.target === this) this.style.display='none'">
-        <div class="modal-content modal-content-small" style="text-align:center;">
-            <button class="close-modal" style="position:absolute; right:15px; top:15px;" onclick="document.getElementById('whatsapp-confirm-modal').style.display='none'">&times;</button>
-            <div class="modal-body" style="padding-top:40px;">
-                <h3 id="whatsapp-confirm-title" style="margin-bottom:15px; color:var(--favu-green); font-family:'Basic Choice', cursive; font-size:1.5rem;"></h3>
-                <div id="whatsapp-confirm-message"></div>
-            </div>
-        </div>
+        <div class="nv-dlg" role="dialog"><button type="button" class="nv-dlg-x" aria-label="Fechar" onclick="document.getElementById('whatsapp-confirm-modal').style.display='none'"><i class="fas fa-xmark"></i></button><h3 id="whatsapp-confirm-title"></h3><div id="whatsapp-confirm-message" class="nv-ops"></div></div>
     </div>
 
     <div id="resumos-modal" class="modal-direct" onclick="if(event.target === this) this.style.display='none'">
-        <div class="modal-content modal-content-small" style="text-align:center;">
-            <button class="close-modal" style="position:absolute; right:15px; top:15px;" onclick="document.getElementById('resumos-modal').style.display='none'">&times;</button>
-            <div class="modal-body" style="padding-top:40px;">
-                <h3 style="margin-bottom:20px; color:var(--favu-green); font-family:'Basic Choice', cursive; font-size:1.5rem;">Escolha o resumo</h3>
-                <button class="btn btn-primary" style="width:100%; justify-content:center; margin-bottom:10px;" onclick="window.gerarListaPedidos()"><i class="fas fa-list"></i> Lista de pedidos</button>
-                <button class="btn btn-secondary" style="width:100%; justify-content:center;" onclick="window.gerarResumoItens()"><i class="fas fa-boxes-stacked"></i> Lista de itens agrupados</button>
-            </div>
-        </div>
+        <div class="nv-dlg" role="dialog"><button type="button" class="nv-dlg-x" aria-label="Fechar" onclick="document.getElementById('resumos-modal').style.display='none'"><i class="fas fa-xmark"></i></button><h3>Resumos</h3><div class="nv-ops"><button type="button" class="nv-op e" onclick="window.gerarListaPedidos()"><i class="fas fa-list"></i>Lista por pedidos</button><button type="button" class="nv-op l" onclick="window.gerarResumoItens()"><i class="fas fa-boxes-stacked"></i>Lista de itens agrupados</button></div></div>
     </div>
 
 <style>
@@ -13228,7 +13103,7 @@ html body #t-orcamentos > .buttons-area { display: flex; justify-content: flex-e
 #modal-editor-tema .tema-sub-rotulo { font-family: 'Basic Choice', cursive; color: var(--favu-rust); font-size: 0.9rem; text-transform: uppercase; margin: 14px 0 6px; }
 </style>
 
-<script type="module" src="./admin.js?v=20261230-rd37"></script>
+<script type="module" src="./admin.js?v=20261230-rd38"></script>
 
 
     <div id="modal-gasto-item" class="modal">
@@ -13726,7 +13601,7 @@ html body #summary-estoque-orc:empty { display: none; }
     .est-rec-linha select { grid-area: sel; } .est-rec-linha .est-vinc-qtd { grid-area: qtd; } .est-rec-linha .est-vinc-x { grid-area: x; }
 }
 </style>
-<link rel="stylesheet" href="./painel.css?v=20261230-rd37">
-<link rel="stylesheet" href="./designer.css?v=20261230-rd37">
+<link rel="stylesheet" href="./painel.css?v=20261230-rd38">
+<link rel="stylesheet" href="./designer.css?v=20261230-rd38">
 </body>
 </html>

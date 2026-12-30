@@ -3416,7 +3416,7 @@ document.getElementById('form-add-aviso').onsubmit = async(e) => {
             imagemUrl: url,
             posicaoImagem: document.getElementById('aa-img-pos').value || 'top',
             ativo: true,
-            cardapio: window.__cardapioAdmin && window.__cardapioAdmin !== 'todos' ? window.__cardapioAdmin : 'padrao',
+            cardapio: document.getElementById('aa-cardapio')?.value || 'padrao',
             ordem
         });
         customAlert("Comunicado criado!");
@@ -3492,6 +3492,7 @@ window.openEditAviso = async(id) => {
     document.getElementById('ea-tit').value = a.titulo || '';
     window.setAvisoRichText('ea', a.texto || '');
     window.setAvisoImagePosition('ea', a.posicaoImagem || 'top');
+    window.nvCardAviso?.('ea', a.cardapio || 'padrao');
     setAvisoScheduleFields('ea', a.inicio, a.fim);
     const avisoImgsEdit = window.getAvisoImagens(a);
     window.carregarImagensExistentesUpload('ea-file', avisoImgsEdit);
@@ -3521,6 +3522,7 @@ document.getElementById('form-edit-aviso').onsubmit = async(e) => {
             ...getAvisoScheduleFromForm('ea'),
             posicaoImagem: document.getElementById('ea-img-pos').value || 'top'
         };
+        if (document.getElementById('ea-cardapio')?.value) data.cardapio = document.getElementById('ea-cardapio').value;
         const avisoUrlsEdit = await window.uploadProdutoImagens('ea-file');
         if (avisoUrlsEdit.length) {
             data.imagemUrl = avisoUrlsEdit[0] || "";
@@ -3620,15 +3622,23 @@ window.renderOrcamentoMenu = function() {
             if(!orcAgrupados[cat]) orcAgrupados[cat] = []; 
             orcAgrupados[cat].push(p); 
         }));
+    // Com busca: um resultado só, juntando todas as categorias do cardápio (sem repetir o item).
+    let catsNavOrc = null;
+    if (termoNormalizado) {
+        catsNavOrc = [...new Set(allProducts.filter(p => p.ativo).flatMap(p => catsDoProduto(p)))].filter(c => nomesCategoriasExistentes.has(c)).sort(window.sortAlfabetico);
+        const vistosOrc = new Set(); const achadosOrc = [];
+        Object.keys(orcAgrupados).sort(window.sortAlfabetico).forEach(c => { const tipoOrc = (globalCategories.find(x => x.nome === c) || {}).tipoColuna || 'Tamanho'; orcAgrupados[c].forEach(p => { if (!vistosOrc.has(p.id)) { vistosOrc.add(p.id); achadosOrc.push([p, tipoOrc]); } }); delete orcAgrupados[c]; });
+        window.__orcAchados = achadosOrc;
+    }
     
-    const categoriasOrdenadas = Object.keys(orcAgrupados).sort(window.sortAlfabetico);
-    if(categoriasOrdenadas.length > 0 && (!currentOrcCatFilter || !categoriasOrdenadas.includes(currentOrcCatFilter))) currentOrcCatFilter = categoriasOrdenadas[0];
+    const categoriasOrdenadas = catsNavOrc || Object.keys(orcAgrupados).sort(window.sortAlfabetico);
+    if(!catsNavOrc && categoriasOrdenadas.length > 0 && (!currentOrcCatFilter || !categoriasOrdenadas.includes(currentOrcCatFilter))) currentOrcCatFilter = categoriasOrdenadas[0];
     
     categoriasOrdenadas.forEach(c => {
         const idGrupo = `orc-grupo-${c.toLowerCase().replace(/\s/g, '-')}`;
         const catObjOrc = globalCategories.find(x => x.nome === c);
         const ocultaOrc = catObjOrc && !isCategoriaVisivelAgora(catObjOrc);
-        nav.innerHTML += `<a href="#${idGrupo}" class="categoria-btn-orc ${currentOrcCatFilter === c ? 'active-link' : ''} ${ocultaOrc ? 'cat-oculta-orc' : ''}" title="${ocultaOrc ? 'Categoria oculta no site (aparece só no orçamento)' : ''}" data-target="${idGrupo}" onclick="event.preventDefault(); window.filterOrc('${c}')">${ocultaOrc ? '<i class="fas fa-eye-slash"></i>&nbsp;' : ''}${c}</a>`;
+        nav.innerHTML += `<a href="#${idGrupo}" class="categoria-btn-orc ${!catsNavOrc && currentOrcCatFilter === c ? 'active-link' : ''} ${ocultaOrc ? 'cat-oculta-orc' : ''}" title="${ocultaOrc ? 'Categoria oculta no site (aparece só no orçamento)' : ''}" data-target="${idGrupo}" onclick="event.preventDefault(); window.filterOrc('${c}')">${ocultaOrc ? '<i class="fas fa-eye-slash"></i>&nbsp;' : ''}${c}</a>`;
     });
 
     // 2026-12 redesign: cada item numa linha (foto, nome, descrição) e, à direita,
@@ -3654,20 +3664,25 @@ window.renderOrcamentoMenu = function() {
             const secTxt = v => tipoColuna === 'Mínimo' ? `Mín. ${v.min || 1}` : formatarTamanhoOrcamento(v.tamanho || '-').replace(/<br\s*\/?>/gi, ' ');
             const metaUma = uma ? `<div class="rd-orc-meta">${temSec ? `${secTxt(p)} · ` : ''}R$ ${moeda(p.preco)}</div>` : '';
             t += `<div class="rd-orc-lin ${uma ? 'uma' : 'varias'}">
-                <div class="rd-orc-item" onclick="window.rdFotoOrc('${p.id}')"><div class="rd-orc-nome-m">${window.formatText((p.nome || 'Sem Nome').trim())}</div>${temFotoOrc ? `<div class="mini-foto" data-orc-mini="${p.id}"></div>` : ''}<div class="rd-orc-txt"><div class="rd-orc-nome">${window.formatText((p.nome || 'Sem Nome').trim())}</div>${descOrc ? `<div class="rd-orc-desc">${window.formatText(descOrc)}</div>` : ''}${metaUma}</div></div>
+                <div class="rd-orc-item${temFotoOrc ? ' tem-foto' : ''}" ${temFotoOrc ? `role="button" tabindex="0" onclick="window.rdFotoOrc('${p.id}')" onkeydown="if(event.key==='Enter')this.click()"` : ''}><div class="rd-orc-nome-m">${window.formatText((p.nome || 'Sem Nome').trim())}</div>${temFotoOrc ? `<div class="mini-foto" data-orc-mini="${p.id}"></div>` : ''}<div class="rd-orc-txt"><div class="rd-orc-nome">${window.formatText((p.nome || 'Sem Nome').trim())}</div>${descOrc ? `<div class="rd-orc-desc">${window.formatText(descOrc)}</div>` : ''}${metaUma}</div></div>
                 <div class="rd-orc-mcab">${temSec ? `<span>${tipoColuna === 'Mínimo' ? 'Mín.' : 'Tam.'}</span>` : ''}<span>Unid.</span><span>Qtd</span></div>
                 <div class="rd-orc-vars">${g.map(v => `<div class="rd-orc-var${(orcQtdState[v.id] || 0) > 0 ? ' tem-qtd' : ''}">
                     ${temSec ? `<span class="rd-orc-sec">${tipoColuna === 'Mínimo' ? (v.min || 1) : formatarTamanhoOrcamento(v.tamanho || '-')}</span>` : ''}
                     <span class="rd-orc-unid">R$ ${moeda(v.preco)}</span>
                     ${uma ? '' : `<span class="rd-orc-vmeta">${temSec ? `${secTxt(v)} · ` : ''}R$ ${moeda(v.preco)}</span>`}
-                    <div class="rd-orc-qtd"><div class="quantidade-input-group"><button type="button" class="qtd-btn-table" onclick="window.alterarQtdOrcamento('${v.id}', -1)" aria-label="Menos">−</button><input type="number" inputmode="numeric" value="${window.getOrcQtd(v.id)}" oninput="window.inputQtdOrcamento(this, '${v.id}')" class="quantidade-input orc-qtd-input" data-item-id="${v.id}"><button type="button" class="qtd-btn-table" onclick="window.alterarQtdOrcamento('${v.id}', 1)" aria-label="Mais">+</button></div><div class="orc-estoque-disp" data-est-prod="${v.id}"></div></div>
+                    <div class="rd-orc-qtd"><div class="quantidade-input-group"><button type="button" class="qtd-btn-table" onclick="window.alterarQtdOrcamento('${v.id}', -1)" aria-label="Menos">−</button><input type="text" inputmode="numeric" autocomplete="off" aria-label="Quantidade" value="${window.getOrcQtd(v.id)}" oninput="window.inputQtdOrcamento(this, '${v.id}')" class="quantidade-input orc-qtd-input" data-item-id="${v.id}"><button type="button" class="qtd-btn-table" onclick="window.alterarQtdOrcamento('${v.id}', 1)" aria-label="Mais">+</button></div><div class="orc-estoque-disp" data-est-prod="${v.id}"></div></div>
                 </div>`).join('')}</div>
             </div>`;
         });
         return t + `</div>`;
     };
 
-    categoriasOrdenadas.filter(c=>c===currentOrcCatFilter).forEach(nomeCat => {
+    if (catsNavOrc) {
+        const de = tipo => window.__orcAchados.filter(([p, t]) => (t === 'Tamanho/Minimo' ? (String(p.tamanho || '').trim() ? 'Tamanho' : 'Mínimo') : (t || 'Nenhuma')) === tipo).map(([p]) => p).sort(sortProducts);
+        const partes = ['Tamanho', 'Mínimo', 'Nenhuma'].map(tp => gerarTabelaHtml(de(tp), tp === 'Nenhuma' ? '' : tp)).join('');
+        container.innerHTML = `<div class="categoria-group-orc active-group"><h2 class="categoria-title-orc">Resultado da busca</h2>${partes || '<p class="nv-vazio">Nenhum item encontrado neste cardápio.</p>'}</div>`;
+    }
+    categoriasOrdenadas.filter(c=>!catsNavOrc && c===currentOrcCatFilter).forEach(nomeCat => {
         const catObj = globalCategories.find(c => c.nome === nomeCat) || { tipoColuna: 'Tamanho' };
         const itens = orcAgrupados[nomeCat].sort(sortProducts);
 
@@ -3704,7 +3719,7 @@ window.renderOrcamentoMenu = function() {
     centralizarAbaAtiva(nav, scrollAnteriorOrc);
 };
 
-window.filterOrc = function(cat) { currentOrcCatFilter = cat; window.renderOrcamentoMenu(); };
+window.filterOrc = function(cat) { currentOrcCatFilter = cat; const bOrc = document.getElementById('search-orcamento'); if (bOrc && bOrc.value) { bOrc.value = ''; window.rdBarraBusca?.(bOrc); } window.renderOrcamentoMenu(); };
 window.alterarQtdOrcamento = function(itemId, delta) { let val = (orcQtdState[itemId] || 0) + delta; if(val < 0) val = 0; orcQtdState[itemId] = val; const input = document.querySelector(`.orc-qtd-input[data-item-id="${itemId}"]`); if(input) input.value = val; window.calcOrcamentoTotal(); };
 window.removerItemOrcamento = function(itemId) { orcQtdState[itemId] = 0; window.renderOrcamentoMenu(); window.calcOrcamentoTotal(); };
 
@@ -3781,13 +3796,11 @@ window.calcOrcamentoTotal = function() {
             if (seloOrc && seloOrc.textContent !== String(totalItens)) { seloOrc.textContent = totalItens; btnSummary.classList.remove('pulsar'); void btnSummary.offsetWidth; btnSummary.classList.add('pulsar'); }
         }
         if (resumoItensPopup) {
-            for (const grupo in gruposResumo) {
-                resumoItensPopup.innerHTML += `<div class="resumo-grupo-titulo">${grupo}:</div>`;
-                gruposResumo[grupo].forEach(item => {
-                    const descricaoItemPopupFormatada = window.formatText(item.desc);
-                    resumoItensPopup.innerHTML += `<div class="resumo-item-line"><div class="resumo-item-name">${descricaoItemPopupFormatada} <small>R$ ${(item.q * item.p).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</small></div><div style="display: flex; flex-direction: column; align-items: center; gap: 4px;"><div style="display: flex; align-items: center; gap: 8px;"><div class="resumo-item-input-group"><button type="button" class="resumo-qtd-btn" onclick="window.alterarQtdOrcamento('${item.id}', -1)">-</button><input type="number" value="${item.q}" oninput="window.inputQtdOrcamento(this, '${item.id}')"><button type="button" class="resumo-qtd-btn" onclick="window.alterarQtdOrcamento('${item.id}', 1)">+</button></div><button type="button" class="btn-excluir" onclick="window.removerItemOrcamento('${item.id}')"><i class="fas fa-trash"></i></button></div></div></div>`;
-                });
-            }
+            const variosOrc = Object.keys(gruposResumo).length > 1;
+            resumoItensPopup.innerHTML = Object.entries(gruposResumo).map(([grupo, L]) => {
+                const qg = L.reduce((a, i) => a + i.q, 0), tx = `${qg} ${qg === 1 ? 'item' : 'itens'}`;
+                return `<section class="nv-rg"><div class="nv-rg-t"><span>${escapeHtmlPedido(grupo)}</span><small>${tx}${variosOrc ? ` · R$ ${formatarNumeroMoedaPedido(L.reduce((a, i) => a + i.q * i.p, 0))}` : ''}</small></div>${L.map(item => `<div class="nv-ri"><div><b>${window.formatText(item.desc)}</b><small>R$ ${formatarNumeroMoedaPedido(item.q * item.p)}</small></div><div class="nv-qt"><button type="button" onclick="window.alterarQtdOrcamento('${item.id}', -1)" aria-label="Diminuir">−</button><input type="text" inputmode="numeric" autocomplete="off" aria-label="Quantidade" value="${item.q}" data-q-res="${item.id}" oninput="window.inputQtdOrcamento(this, '${item.id}')"><button type="button" onclick="window.alterarQtdOrcamento('${item.id}', 1)" aria-label="Aumentar">+</button></div><button type="button" class="nv-lixo" aria-label="Remover item" onclick="window.removerItemOrcamento('${item.id}')"><i class="fas fa-trash"></i></button></div>`).join('')}</section>`;
+            }).join('');
 
             // Cupom e desconto aparecem nos totais (Subtotal / Cupom / Desconto / Total).
         }
@@ -5435,9 +5448,9 @@ window.toggleSelectColumn = function(cb, s) { document.querySelector(`.kanban-co
 window.atualizarBarraAcoesPedidos = function() { const bar = document.getElementById('bulk-actions-bar-pedidos'); if(document.getElementById('selected-count-pedidos')) document.getElementById('selected-count-pedidos').innerHTML = window.rdTextoSelecao ? window.rdTextoSelecao() : `${window.ticketsSelecionados.size} itens`; if(bar) bar.style.display = window.ticketsSelecionados.size > 0 ? 'flex' : 'none'; window.atualizarDashboardPedidos(); }
 window.limparSelecaoPedidos = function() { window.ticketsSelecionados.clear(); document.querySelectorAll('.card-checkbox, .column-select-all-checkbox').forEach(cb => cb.checked = false); window.atualizarBarraAcoesPedidos(); }
 
-window.abrirBulkMove = function() { document.getElementById('bulk-move-modal').style.display = 'flex'; }
+window.abrirBulkMove = function() { window.nvSelN(); document.getElementById('bulk-move-modal').style.display = 'flex'; }
 window.executarBulkMove = async function() { const nS = document.getElementById('bulk-move-select').value; window.mostrarLoading(true); await Promise.all(Array.from(window.ticketsSelecionados).map(id => updateDoc(doc(db, "pedidos", getPedidoDocumentoId(id)), montarAtualizacaoStatusPedido(id, nS)))); window.mostrarLoading(false); document.getElementById('bulk-move-modal').style.display = 'none'; window.limparSelecaoPedidos(); window.showToast("Pedidos movidos!"); }
-window.abrirBulkPayment = function() { document.getElementById('bulk-payment-modal').style.display = 'flex'; }
+window.abrirBulkPayment = function() { window.nvSelN(); document.getElementById('bulk-payment-modal').style.display = 'flex'; }
 window.executarBulkPayment = async function() { const nS = document.getElementById('bulk-payment-select').value; window.mostrarLoading(true); await Promise.all(Array.from(window.ticketsSelecionados).map(id => updateDoc(doc(db, "pedidos", getPedidoDocumentoId(id)), { Status_Pagamento: nS }))); window.mostrarLoading(false); document.getElementById('bulk-payment-modal').style.display = 'none'; window.limparSelecaoPedidos(); window.showToast("Pagamentos atualizados!"); }
 window.atualizarStatusPagamentoDireto = async function(id, sel) { window.mostrarLoading(true); try { await updateDoc(doc(db, "pedidos", getPedidoDocumentoId(id)), { Status_Pagamento: sel.value }); window.showToast("Pagamento Atualizado!"); } catch (err) { window.showToast("Erro ao salvar", true); } window.mostrarLoading(false); }
 
@@ -6546,8 +6559,8 @@ const linhaPixTexto = pag => /pix/i.test(String(pag || '')) && chavePixFavu() ? 
 window.abrirModalWhatsApp = function(id) {
     const p = window.todosPedidos.find(x => x.ID_do_Pedido === id); if (!p) return; window.pedidoWhatsAppAtual = id;
     const n = (p.Nome_Cliente || 'Cliente').trim().split(' ')[0];
-    document.getElementById('whatsapp-confirm-title').textContent = `Contato com ${n}`;
-    document.getElementById('whatsapp-confirm-message').innerHTML = `<div class="rd-wa-opcoes"><button class="btn btn-primary" onclick="window.confirmarEnvioWhatsApp('resumo')"><i class="fab fa-whatsapp"></i> Enviar resumo</button><button class="btn btn-secondary" onclick="window.confirmarEnvioWhatsApp('contato')"><i class="far fa-comment"></i> Entrar em contato</button><button class="btn btn-outline rd-wa-pronto" onclick="window.confirmarEnvioWhatsApp('pronto')"><i class="fas fa-check"></i> Pedido pronto</button></div>`;
+    document.getElementById('whatsapp-confirm-title').textContent = `Contato ${n}`;
+    document.getElementById('whatsapp-confirm-message').innerHTML = `<button type="button" class="nv-op v" onclick="window.confirmarEnvioWhatsApp('resumo')"><i class="fab fa-whatsapp"></i>Enviar resumo</button><button type="button" class="nv-op a" onclick="window.confirmarEnvioWhatsApp('contato')"><i class="fas fa-comment"></i>Entrar em contato</button><button type="button" class="nv-op l" onclick="window.confirmarEnvioWhatsApp('pronto')"><i class="fas fa-check"></i>Pedido pronto</button>`;
     document.getElementById('whatsapp-confirm-modal').style.display = 'flex';
 }
 
@@ -6677,7 +6690,7 @@ window.garantirOpcaoAnoGastos = function(ano) {
     if (!existe) {
         const opt = document.createElement('option');
         opt.value = String(ano);
-        opt.textContent = `Ano: ${ano}`;
+        opt.textContent = `${ano}`;
         select.appendChild(opt);
     }
 };
@@ -8280,7 +8293,7 @@ function atualizarSelectAnoGastos() {
     const atual = select.value || String(new Date().getFullYear());
     const anos = new Set([new Date().getFullYear(), Number(atual)]);
     allGastosLancamentos.forEach(l => { const a = getAnoGasto(l); if (a) anos.add(a); });
-    select.innerHTML = [...anos].sort((a, b) => b - a).map(a => `<option value="${a}">Ano: ${a}</option>`).join('');
+    select.innerHTML = [...anos].sort((a, b) => b - a).map(a => `<option value="${a}">${a}</option>`).join('');
     select.value = atual;
 }
 
@@ -9057,7 +9070,7 @@ window.inicializarGastos = function() {
     const select = document.getElementById('gastos-ano');
     if (select && !select.innerHTML) {
         const anoAtual = new Date().getFullYear();
-        select.innerHTML = Array.from({ length: 11 }, (_, i) => anoAtual - 5 + i).reverse().map(a => `<option value="${a}">Ano: ${a}</option>`).join('');
+        select.innerHTML = Array.from({ length: 11 }, (_, i) => anoAtual - 5 + i).reverse().map(a => `<option value="${a}">${a}</option>`).join('');
         select.value = String(anoAtual);
     }
 
@@ -11995,7 +12008,7 @@ window.criarLinhaGastoLoteHTML = function() {
             </div>
         </td>
         <td data-label="Quantidade:"><input class="gasto-lote-qtd" type="number" min="0" step="any" value="1" title="Quantos itens foram comprados" oninput="window.atualizarTotalGastoLote(this)"></td>
-        <td data-label="Medida de cada:"><div class="rd-qtd-un"><input class="gasto-lote-med-v" type="number" min="0" step="any" placeholder="Ex: 500" title="Medida de cada item (ex.: pote de 500 g)"><select class="gasto-lote-un" aria-label="Unidade da medida">${rdOpcoesUnGasto('')}</select></div></td>
+        <td data-label="Medida de cada:"><div class="rd-qtd-un"><input class="gasto-lote-med-v" type="number" min="0" step="any" placeholder="500" title="Medida de cada item (ex.: pote de 500 g)"><select class="gasto-lote-un" aria-label="Unidade da medida">${rdOpcoesUnGasto('')}</select></div></td>
         <td data-label="Valor unitário:"><input class="gasto-lote-unit" type="number" min="0" step="0.01" placeholder="0,00" oninput="window.atualizarTotalGastoLote(this)"></td>
         <td data-label="Desconto:"><input class="gasto-lote-desc" type="number" min="0" step="0.01" placeholder="0,00" oninput="window.atualizarTotalGastoLote(this)"></td>
         <td data-label="Total:"><input class="gasto-lote-total" type="number" min="0" step="0.01" value="0.00" readonly></td>
@@ -13328,6 +13341,12 @@ const ELEMENTOS_TEMA = [
     ['infoAdicionarTexto', 'Botão "Adicionar itens" — texto', '#FFFFFF', 'info', 'solida', 'Botões', '(85)', '#popup-pedido .btn-secondary[onclick*="fecharPopup"]', 'color', 'info', 'c'],
     ['corBotoesInfoPedido', 'Botão "Confirmar" — fundo', '#E09F41', 'info', 'fundo', 'Botões', '(86)', '#popup-pedido .btn-primary-large', 'background', 'info', 'c'],
     ['infoBotaoTexto', 'Botão "Confirmar" — texto', '#FFFFFF', 'info', 'solida', 'Botões', '(87)', '#popup-pedido .btn-primary-large', 'color', 'info', 'c'],
+    // ---- Aviso de cardápio fora do ar ----
+    ['foraFundo', 'Caixa — fundo', '#FFF5EB', 'fora', 'fundo', 'Aviso', '', '#favu-fora-do-ar .fda-card', 'background', 'fora', 'c'],
+    ['foraTitulo', 'Título', '#E09F41', 'fora', 'solida', 'Aviso', '', '#favu-fora-do-ar h1', 'color', 'fora', 'c'],
+    ['foraTexto', 'Mensagem', '#46493A', 'fora', 'solida', 'Aviso', '', '#favu-fora-do-ar p', 'color', 'fora', 'c'],
+    ['foraBotao', 'Botão — fundo', '#E09F41', 'fora', 'fundo', 'Aviso', '', '#favu-fora-do-ar .fda-bt', 'background', 'fora', 'c'],
+    ['foraBotaoTexto', 'Botão — texto', '#FFFFFF', 'fora', 'solida', 'Aviso', '', '#favu-fora-do-ar .fda-bt', 'color', 'fora', 'c'],
     // ---- Gerais (base; ficam fora do editor para não repetir opções) ----
     ['acc', 'Cor de destaque', '#E09F41', 'geral', 'solida', 'Cores gerais', '', '', '', '', ''],
     ['txt', 'Textos gerais', '#2C2C2C', 'geral', 'solida', 'Cores gerais', '', '', '', '', ''],
@@ -13656,9 +13675,9 @@ function htmlCampoCorTema(campo) {
     const [titulo, ajuda] = ROTULO_COR_TEMA[campo] || [def[1], ''];
     const valor = corEdGet(campo);
     const igual = normCor(valor) === normCor(corEdBase(campo));
-    return `<div class="tema-item-caixa tema-cor-campo" data-campo="${campo}" onclick="window.destacarElementoTema('${campo}')">
+    return `<div class="tema-item-caixa tema-cor-campo" data-hex="${/gradient/i.test(valor) ? 'Degradê' : escapeHtmlPedido(String(valor).toUpperCase())}" data-campo="${campo}" onclick="window.destacarElementoTema('${campo}')">
         <div class="tema-campo-topo"><label title="${escapeHtmlPedido(def[1])}">${titulo}</label>${igual ? '<span class="tema-badge-padrao">padrão</span>' : ''}</div>
-        <small class="tema-campo-ajuda">${ajuda}</small>
+        <small class="tema-campo-ajuda">${String(ajuda || '').replace(/\s*\(\d+\)/g, '')}</small>
         <button type="button" class="tema-item-visual tema-cor-visual" style="background:${valor};" title="Escolher cor" onclick="window.abrirSeletorCor('${campo}', this)"><span>${/gradient/i.test(valor) ? 'Degradê' : escapeHtmlPedido(String(valor).toUpperCase())}</span></button>
         <div class="tema-item-acoes">
             <button type="button" class="tema-item-btn tema-item-btn-principal" onclick="window.abrirSeletorCor('${campo}', this.closest('.tema-item-caixa').querySelector('.tema-cor-visual'))"><i class="fas fa-palette"></i> Escolher cor</button>
@@ -13683,7 +13702,7 @@ function htmlCampoImgTema([campo, label, ajuda]) {
     const [titulo, legenda] = ROTULO_IMG_TEMA[campo] || [label, ajuda];
     return `<div class="tema-item-caixa tema-img-campo" data-campo-img="${campo}" onclick="window.destacarElementoTema('${campo}')">
         <div class="tema-campo-topo"><label title="${escapeHtmlPedido(label)}">${titulo}</label>${!temPropria ? '<span class="tema-badge-padrao">padrão</span>' : ''}</div>
-        <small class="tema-campo-ajuda">${legenda}</small>
+        <small class="tema-campo-ajuda">${String(legenda || '').replace(/\s*\(\d+\)/g, '')}</small>
         <div class="tema-item-visual tema-img-visual"><img id="tema-prev-${campo}" src="" style="display:none;"><span class="tema-img-vazio">${semImagem ? '<i class="fas fa-ban"></i> Sem imagem' : '<i class="fas fa-image"></i> Imagem padrão'}</span></div>
         <small class="tema-img-alerta" id="tema-alerta-${campo}"></small>
         <div class="tema-item-acoes">
@@ -13722,6 +13741,7 @@ const BLOCOS_TEMA = {
         { id: 'menu', nome: 'Menu lateral', conteudo: 'cont-cardapio-menu', areas: ['menuc'], abrir: 'menu' },
         { id: 'resumo', nome: 'Janela do resumo', conteudo: 'cont-cardapio-resumo', areas: ['resumo'], abrir: 'resumo' },
         { id: 'info', nome: 'Informações do pedido', conteudo: 'cont-cardapio-info', areas: ['info'], abrir: 'info' },
+        { id: 'fora', nome: 'Fora do ar', conteudo: 'cont-cardapio-fora', areas: ['fora'], abrir: 'fora' },
         { id: 'agenda', nome: 'Agendamento', agenda: true }
     ]
 };
@@ -13932,7 +13952,7 @@ window.destacarElementoTema = function(campo) {
     const seletor = e ? (e[7] === 'body' ? '' : e[7]) : (im ? im[7] : '');
     const abrir = e ? e[9] : (im ? im[8] : '');
     const area = e ? e[3] : (im ? im[3] : '');
-    const pagina = (area === 'cardapio' || area === 'resumo' || area === 'info') ? 'cardapio.html' : (area === 'inicio' ? 'index.html' : (iframeAoVivo()?.dataset.pagina || 'index.html'));
+    const pagina = (area === 'cardapio' || area === 'resumo' || area === 'info' || area === 'fora') ? 'cardapio.html' : (area === 'inicio' ? 'index.html' : (iframeAoVivo()?.dataset.pagina || 'index.html'));
     window.trocarPaginaAoVivo(pagina, () => {
         try { iframeAoVivo().contentWindow.postMessage({ tipo: 'favu-destacar', seletor, abrir }, location.origin); } catch (er) {}
     });
@@ -14887,7 +14907,7 @@ function padraoSiteCardapio() {
             { id: novoIdSite(), titulo: 'Nos siga no Instagram', icone: 'fab fa-instagram', acao: 'link', link: INSTA_FAVU, visivel: true },
             { id: novoIdSite(), titulo: 'Falar com o Favu', icone: 'fab fa-whatsapp', acao: 'whatsapp', link: WHATS_FAVU, visivel: true }
         ],
-        textos: { tituloResumo: 'RESUMO DO PEDIDO', botaoFazerPedido: 'FAZER PEDIDO', tituloCupom: 'CUPOM DE DESCONTO', phCupom: 'CÓDIGO', botaoAplicar: 'APLICAR', tituloInfo: 'INFORMAÇÕES DO PEDIDO', rotuloNome: 'Nome:', phNome: 'Nome Completo', rotuloTelefone: 'Número (WhatsApp):', phTelefone: '(DDD) 9XXXX-XXXX', rotuloData: 'Data de Entrega:', rotuloHorario: 'Horário de Entrega:', chavePix: 'favucozinha@gmail.com', rotuloPagamento: 'Forma de pagamento:', rotuloObs: 'Observações:', phObs: 'EX: Retirar Itens, Alergias, Etc.', botaoEditar: 'EDITAR PEDIDO', botaoAdicionar: 'ADICIONAR ITENS', botaoConfirmar: 'CONFIRMAR PEDIDO', saudacaoWhatsapp: 'Olá, Favu!\nGostaria de encomendar os itens abaixo:',
+        textos: { foraT: 'Cardápio fora do ar', foraM: 'Este cardápio não está disponível no momento. Veja o que está disponível agora:', foraV: 'Voltar ao início', tituloResumo: 'RESUMO DO PEDIDO', botaoFazerPedido: 'FAZER PEDIDO', tituloCupom: 'CUPOM DE DESCONTO', phCupom: 'CÓDIGO', botaoAplicar: 'APLICAR', tituloInfo: 'INFORMAÇÕES DO PEDIDO', rotuloNome: 'Nome:', phNome: 'Nome Completo', rotuloTelefone: 'Número (WhatsApp):', phTelefone: '(DDD) 9XXXX-XXXX', rotuloData: 'Data de Entrega:', rotuloHorario: 'Horário de Entrega:', chavePix: 'favucozinha@gmail.com', rotuloPagamento: 'Forma de pagamento:', rotuloObs: 'Observações:', phObs: 'EX: Retirar Itens, Alergias, Etc.', botaoEditar: 'EDITAR PEDIDO', botaoAdicionar: 'ADICIONAR ITENS', botaoConfirmar: 'CONFIRMAR PEDIDO', saudacaoWhatsapp: 'Olá, Favu!\nGostaria de encomendar os itens abaixo:',
             rotuloBarraCarrinho: 'Ver pedido', cabItem: 'ITEM', cabTamanho: 'Tamanho', cabTamanhoCel: 'TAM.', cabMinimo: 'Mínimo', cabMinimoCel: 'MÍN.', cabUnidade: 'Unidade', cabUnidadeCel: 'UNID.', cabQuantidade: 'Quantidade', cabQuantidadeCel: 'QTD' },
         rodape: { assinatura: 'FAVU Cozinha Afetiva', copyright: '© 2026 Todos os direitos reservados.' }, menuIcone: 'fa-solid fa-bars'
     };
@@ -15025,14 +15045,14 @@ function renderEditorSite(site) {
     } else {
         const t = d.textos || {};
         const padroes = padraoSiteCardapio().textos;
-        const destino = { tituloResumo: ['#popup-resumo h2', 'resumo'], botaoFazerPedido: ['#popup-resumo .btn-fazer-pedido', 'resumo'], tituloCupom: ['#cupom-container strong', 'resumo'], phCupom: ['#cupom-input', 'resumo'], botaoAplicar: ['#apply-cupom-btn', 'resumo'],
+        const destino = { foraT: ['#favu-fora-do-ar h1', 'fora'], foraM: ['#favu-fora-do-ar p', 'fora'], foraV: ['.fda-inicio', 'fora'], tituloResumo: ['#popup-resumo h2', 'resumo'], botaoFazerPedido: ['#popup-resumo .btn-fazer-pedido', 'resumo'], tituloCupom: ['#cupom-container strong', 'resumo'], phCupom: ['#cupom-input', 'resumo'], botaoAplicar: ['#apply-cupom-btn', 'resumo'],
             tituloInfo: ['#popup-pedido h2', 'info'], rotuloNome: ['#popup-pedido label[for="nome"]', 'info'], phNome: ['#nome', 'info'], rotuloTelefone: ['#popup-pedido label[for="telefone"]', 'info'], phTelefone: ['#telefone', 'info'],
             rotuloData: ['#popup-pedido label[for="data"]', 'info'], rotuloHorario: ['#popup-pedido label[for="horario"]', 'info'], chavePix: ['', 'info'], rotuloBarraCarrinho: ['#summary-label', ''],
             cabItem: ['.table-card th.col-item', ''], cabTamanho: ['.table-card th.col-sec', ''], cabTamanhoCel: ['.cab-item-mobile', ''], cabMinimo: ['.table-card th.col-sec', ''], cabMinimoCel: ['.cab-item-mobile', ''],
             cabUnidade: ['.table-card th.col-unid', ''], cabUnidadeCel: ['.cab-item-mobile', ''], cabQuantidade: ['.table-card th.col-qtd', ''], cabQuantidadeCel: ['.cab-item-mobile', ''], rotuloPagamento: ['#popup-pedido label[for="pagamento"]', 'info'], rotuloObs: ['#popup-pedido label[for="observacoes"]', 'info'], phObs: ['#observacoes', 'info'],
             botaoEditar: ['#popup-pedido .btn-secondary[onclick*="editarPedido"]', 'info'], botaoAdicionar: ['#popup-pedido .btn-secondary[onclick*="fecharPopup"]', 'info'], botaoConfirmar: ['#popup-pedido .btn-primary-large', 'info'], saudacaoWhatsapp: ['', 'info'] };
         const campoTexto = (k, label) => `<div data-destaque='${escapeHtmlPedido(destino[k]?.[0] || '')}' data-abrir="${destino[k]?.[1] || ''}"><label>${label}</label><input type="text" id="txt-cardapio-${k}" value="${escapeHtmlPedido(t[k] != null && t[k] !== '' ? t[k] : (padroes[k] || ''))}"></div>`;
-        const menu = por('cont-cardapio-menu'), resumo = por('cont-cardapio-resumo'), info = por('cont-cardapio-info'), paginaC = por('cont-cardapio-pagina');
+        const menu = por('cont-cardapio-menu'), resumo = por('cont-cardapio-resumo'), info = por('cont-cardapio-info'), fora = por('cont-cardapio-fora'), paginaC = por('cont-cardapio-pagina');
         const rdc = d.rodape || {};
         if (paginaC) paginaC.innerHTML = `
             <section class="panel-card secao-aba">
@@ -15052,11 +15072,12 @@ function renderEditorSite(site) {
             ${blocoListaSite('cardapio', 'menuLateral', 'Links do menu', 'Links do menu ☰ do cardápio.', {})}
             ${blocoListaSite('cardapio', 'redes', 'Redes sociais', 'Links que ficam no fim do menu lateral do cardápio.', { icone: true })}`;
         if (resumo) resumo.innerHTML = `<section class="panel-card secao-aba"><div class="secao-aba-cabecalho"><h2 class="font-display">Textos</h2></div><div class="form-grid">${campoTexto('tituloResumo', 'Título da janela (56)')}${campoTexto('tituloCupom', 'Título do cupom')}${campoTexto('phCupom', 'Texto dentro do campo do cupom')}${campoTexto('botaoAplicar', 'Botão "Aplicar"')}${campoTexto('botaoFazerPedido', 'Botão "Fazer pedido"')}</div></section>`;
+        if (fora) fora.innerHTML = `<section class="panel-card secao-aba"><div class="secao-aba-cabecalho"><h2 class="font-display">Aviso</h2></div><div class="form-grid">${campoTexto('foraT', 'Título')}<div data-destaque="#favu-fora-do-ar p" data-abrir="fora"><label>Mensagem</label><textarea id="txt-cardapio-foraM" rows="3">${escapeHtmlPedido(t.foraM || padroes.foraM)}</textarea></div>${campoTexto('foraV', 'Link de volta')}</div></section>`;
         if (info) info.innerHTML = `<section class="panel-card secao-aba"><div class="secao-aba-cabecalho"><h2 class="font-display">Textos</h2></div>
             <div class="form-grid">${campoTexto('tituloInfo', 'Título da janela (75)')}</div>
-            <h4 class="tema-sub-rotulo">Títulos dos campos (79) e texto dentro deles (81)</h4>
+            <h4 class="tema-sub-rotulo">Títulos dos campos e texto dentro deles</h4>
             <div class="form-grid">${campoTexto('rotuloNome', 'Título "Nome"')}${campoTexto('phNome', 'Dentro do campo "Nome"')}${campoTexto('rotuloTelefone', 'Título "Número"')}${campoTexto('phTelefone', 'Dentro do campo "Número"')}${campoTexto('rotuloData', 'Título "Data"')}${campoTexto('rotuloHorario', 'Título "Horário"')}${campoTexto('rotuloPagamento', 'Título "Pagamento"')}${campoTexto('rotuloObs', 'Título "Observações"')}${campoTexto('phObs', 'Dentro do campo "Observações"')}</div>
-            <h4 class="tema-sub-rotulo">Botões (83, 85, 87)</h4>
+            <h4 class="tema-sub-rotulo">Botões</h4>
             <div class="form-grid">${campoTexto('botaoEditar', 'Botão "Editar pedido"')}${campoTexto('botaoAdicionar', 'Botão "Adicionar itens"')}${campoTexto('botaoConfirmar', 'Botão "Confirmar pedido"')}</div>
             <div style="margin-top:12px;" data-destaque="" data-abrir="info"><label>Saudação da mensagem do WhatsApp</label><textarea id="txt-cardapio-saudacaoWhatsapp" rows="2">${escapeHtmlPedido(t.saudacaoWhatsapp || padroes.saudacaoWhatsapp)}</textarea></div></section>`;
     }
@@ -15278,6 +15299,7 @@ function travarNomesItensTabela() {
 window.trocarSubAbaHorarios = function(sub) {
     document.querySelectorAll('#t-horarios [data-sub-horarios]').forEach(b => b.classList.toggle('active', b.dataset.subHorarios === sub));
     document.querySelectorAll('#t-horarios [data-painel-horarios]').forEach(p => { p.style.display = ''; p.classList.toggle('painel-oculto', p.dataset.painelHorarios !== sub); });
+    const bn = document.querySelector('#t-horarios .rd-btn-topo span'); if (bn) bn.innerHTML = sub === 'datas' ? 'Nova data<em class="nv-so-c"> específica</em>' : 'Nova data específica';
 };
 // Datas ativas em cima e datas passadas embaixo, cada data na sua caixinha.
 window.renderizarExcecoesAgendaLista = function() {
@@ -16651,8 +16673,8 @@ window.abrirCorrigirEstoque = function(id) {
     const it = window.__estItens.find(x => x.id === id); if (!it) return;
     const r = window.__estCalc?.porItem?.[id] || {};
     const u = rendeEst(it, Math.max(0, r.fisico || 0));
-    modalEst('modal-est-corrigir', `<i class="fas fa-scale-balanced"></i> Corrigir · ${escEst(it.nome)}`, `
-        <p class="est-nota">No sistema: <b>${qtdEst(it, r.fisico || 0)}</b>${u !== null && it.tipo === 'peso' ? ` (≈ ${fmtEst(u)} un)` : ''}.</p>
+    modalEst('modal-est-corrigir', `Corrigir estoque`, `
+        <p class="est-nota"><b>${escEst(it.nome)}</b> · no sistema: <b>${qtdEst(it, r.fisico || 0)}</b>${u !== null && it.tipo === 'peso' ? ` (≈ ${fmtEst(u)} un)` : ''}</p>
         <label>Quanto existe agora</label>
         <div class="est-linha2"><input type="text" inputmode="text" id="est-c-qtd" value="${fmtEst(r.fisico || 0).replace(/\./g, '')}"><span class="est-un">${unEst(it)}</span></div>
         <label>Motivo (opcional)</label>
@@ -16733,7 +16755,7 @@ function atualizarItensPedidoEst() {
         const n = itens.filter(i => (parseInt(i.qtd) || 0) > 0).length;
         const conta = pp && !pp.naoConta;
         resumo.className = 'itens-est-resumo ' + (conta ? (pp.falta > 0 ? 'falta' : 'ok') : '');
-        resumo.innerHTML = conta ? (pp.falta > 0 ? `<i class="fas fa-triangle-exclamation"></i> ${plural(n, 'item', 'itens')} <b>(−${fmtEst(pp.falta)})</b>` : `<i class="fas fa-check"></i> ${plural(n, 'item', 'itens')}`) : `${plural(n, 'item', 'itens')}`;
+        resumo.innerHTML = conta ? (pp.falta > 0 ? '<i class="fas fa-triangle-exclamation" role="img" aria-label="Falta estoque" title="Falta estoque"></i>' : '') : ''; resumo.hidden = !(conta && pp.falta > 0);
     }
     box.querySelectorAll('.edit-item-estoque').forEach(e => e.remove());
     if (pp) box.querySelectorAll('#edit-itens-pedido-list .edit-item-row[data-id]').forEach(row => {
@@ -16745,18 +16767,18 @@ function atualizarItensPedidoEst() {
     const ver = document.getElementById('edit-itens-pedido-ver');
     if (ver) {
         const ord = [...itens].filter(i => String(i.nome || '').trim()).sort((a, b) => (a.categoria || '').localeCompare(b.categoria || '', 'pt-BR') || (a.nome || '').localeCompare(b.nome || '', 'pt-BR'));
-        let cat = null, html = '', soma = 0;
+        let cat = null, html = '', soma = 0; const rg = {}; ord.forEach(i => { const c = i.categoria || 'Sem categoria', q = parseInt(i.qtd) || 0; (rg[c] ||= [0, 0]); rg[c][0] += q; rg[c][1] += q * (parseFloat(i.preco) || 0); });
         ord.forEach(i => {
-            if ((i.categoria || 'Sem categoria') !== cat) { cat = i.categoria || 'Sem categoria'; html += `<div class="itens-ver-cat">${escEst(baseNomeCategoria(cat))}</div>`; }
+            if ((i.categoria || 'Sem categoria') !== cat) { cat = i.categoria || 'Sem categoria'; html += `${html ? '</div>' : ''}<div class="nv-vg"><div class="itens-ver-cat"><span>${escEst(baseNomeCategoria(cat))}</span><small>${plural(rg[cat][0], 'item', 'itens')} · R$ ${formatarNumeroMoedaPedido(rg[cat][1])}</small></div>`; }
             const tot = (parseInt(i.qtd) || 0) * (parseFloat(i.preco) || 0); soma += tot;
             const st = statusLinhaEst(i, pp);
             html += `<div class="itens-ver-linha"><span class="n">${escEst(i.nome)}</span><span class="q">${parseInt(i.qtd) || 0}</span><span class="v">R$ ${formatarNumeroMoedaPedido(tot)}</span><span class="s">${st ? `<em class="est-st ${st.cls}">${st.html}</em>` : ''}</span></div>`;
         });
-        ver.innerHTML = html ? html + `<div class="itens-ver-total"><span>Total dos itens</span><b>R$ ${formatarNumeroMoedaPedido(soma)}</b></div>` : '<div class="est-nada">Nenhum item no pedido.</div>';
+        ver.innerHTML = html ? html + `</div><div class="itens-ver-total"><span>Total dos itens</span><b>R$ ${formatarNumeroMoedaPedido(soma)}</b></div>` : '<div class="est-nada">Nenhum item no pedido.</div>';
     }
     box.classList.toggle('modo-ver', !!window.__itensPedidoModoVer);
     const bt = document.getElementById('btn-modo-itens-pedido');
-    if (bt) { bt.innerHTML = window.__itensPedidoModoVer ? '<i class="fas fa-pen"></i> Editar itens' : '<i class="fas fa-check"></i> Concluir'; bt.classList.toggle('on', !window.__itensPedidoModoVer); }
+    if (bt) { bt.innerHTML = window.__itensPedidoModoVer ? '<i class="fas fa-pen"></i> Editar itens' : '<i class="fas fa-check"></i> Pronto'; bt.classList.toggle('on', !window.__itensPedidoModoVer); }
 }
 window.atualizarItensPedidoEst = atualizarItensPedidoEst;
 window.alternarModoItensPedido = function() { window.__itensPedidoModoVer = !window.__itensPedidoModoVer; atualizarItensPedidoEst(); };
@@ -16947,7 +16969,7 @@ window.criarCardHTML = function(p) {
 
     c.innerHTML = `${alertas ? `<div class="rd-pc-als">${alertas}</div>` : ''}
         <div class="rd-pc-top"><input type="checkbox" class="card-checkbox" ${sel ? 'checked' : ''} onclick="window.toggleSelecao('${id}', this); event.stopPropagation();" aria-label="Selecionar"><div class="rd-pc-id"><span class="card-id">${escapeHtmlPedido(id)}</span>${cardapio}</div></div>
-        <div class="rd-pc-cli"><span class="rd-pc-nome">${brinde.tem ? `<span class="card-brinde-emoji" title="${escapeHtmlPedido(brinde.texto)}${brinde.manual ? ' (marcado à mão)' : ` (pedido a partir de R$ ${formatarNumeroMoedaPedido(brinde.minimo)})`}">🎁</span> ` : ''}${escapeHtmlPedido(p.Nome_Cliente || '')}</span><span class="rd-pc-ics">${icObs}${icEst}</span></div>
+        <div class="rd-pc-cli"><span class="rd-pc-nome">${false ? `<span class="card-brinde-emoji" title="${escapeHtmlPedido(brinde.texto)}${brinde.manual ? ' (marcado à mão)' : ` (pedido a partir de R$ ${formatarNumeroMoedaPedido(brinde.minimo)})`}">🎁</span> ` : ''}${escapeHtmlPedido(p.Nome_Cliente || '')}</span><span class="rd-pc-ics">${brinde.tem ? `<span class="rd-ic ${brinde.auto ? 'regra' : 'cortesia'}" title="${brinde.auto ? `Brinde por regra: ${escapeHtmlPedido(brinde.texto)} (pedido a partir de R$ ${formatarNumeroMoedaPedido(brinde.minimo)})` : 'Brinde de cortesia'}"><i class="fas fa-${brinde.auto ? 'star' : 'gift'}"></i></span>` : ''}${icObs}${icEst}</span></div>
         <div class="rd-pc-dt"><i class="far fa-calendar"></i>${rdDataHoraPedido(p)}</div>
         <div class="rd-pc-val"><span class="rd-pc-tot">R$ ${formatarNumeroMoedaPedido(total)}</span>${rdPagamentoPedido(p)}</div>
         ${cupom ? `<div class="rd-pc-desc">${cupom}</div>` : ''}
@@ -16983,7 +17005,7 @@ window.rdTextoSelecao = function() {
     const ids = window.ticketsSelecionados;
     let total = 0;
     (window.todosPedidos || []).forEach(p => { if (ids.has(p.ID_do_Pedido) && normalizarStatusPedidoFluxo(p.Status_do_Pedido) !== 'Cancelado') total += calcularValorPedido(p); });
-    return `<span><b>${ids.size}</b> ${ids.size === 1 ? 'selecionado' : 'selecionados'}</span><small>R$ ${formatarNumeroMoedaPedido(total)}</small>`;
+    return `<span><b>${ids.size}</b><em>${ids.size === 1 ? 'selecionado' : 'selecionados'}</em></span><small>R$ ${formatarNumeroMoedaPedido(total)}</small>`;
 };
 
 // ---------- Pedido aberto: "Cardápio do pedido" ----------
@@ -17714,7 +17736,7 @@ window.renderGastosPlanilha = function() {
         const media = qtd > 0 ? tot / qtd : 0;
         const fmtQ = q => (Number(q) || 0).toLocaleString('pt-BR', { maximumFractionDigits: 3 });
         const un = (() => { const c = {}; allGastosLancamentos.filter(l => l.itemId === item.id).forEach(l => { const u = l.unidadeQtd || 'un'; c[u] = (c[u] || 0) + 1; }); return Object.entries(c).sort((a, b) => b[1] - a[1])[0]?.[0] || 'un'; })();
-        const sub = `<span class="rd-gr-l1">${formatarMoedaGasto(tot)} - ${fmtQ(qtd)} ${un}</span>${qtd > 0 ? `<span class="rd-gr-l2">Média: ${formatarMoedaGasto(media)}/${un}</span>` : ''}`;
+        const sub = `<span class="rd-gr-l1" data-q="${fmtQ(qtd)} ${un}${qtd > 0 ? ' - ' : ''}">${formatarMoedaGasto(tot)} - ${fmtQ(qtd)} ${un}</span>${qtd > 0 ? `<span class="rd-gr-l2">Média: ${formatarMoedaGasto(media)}/${un}</span>` : ''}`;
         const meses = MES.map((n, i) => {
             const r = res[i + 1] || {}; const v = Number(r.total) || 0;
             return `<div class="rd-gm ${v > 0 ? 'tem' : ''}" onclick="window.abrirLancamentosDoMes('${item.id}', ${i + 1})" title="Ver lançamentos de ${n}"><span class="rd-gm-n">${n}</span><b>${formatarMoedaGasto(v)}</b><small>${fmtQ(r.qtd)}${r.qtd ? ' un.' : ''}</small></div>`;
@@ -18883,7 +18905,7 @@ document.querySelectorAll('.bulk-actions-bar > span[style]').forEach(s => s.remo
         // Botões das partes do site
         const grupos = m.querySelector('.tema-areas-grupos');
         if (grupos) {
-            const partes = [['inicio', 'inicio', 'Página inicial'], ['menu', 'inicio', 'Menu lateral'], ['quemsomos', 'inicio', 'Quem somos'], ['cardapio', 'cardapio', 'Cardápio'], ['resumo', 'cardapio', 'Janela do resumo'], ['info', 'cardapio', 'Informações do pedido']];
+            const partes = [['inicio', 'inicio', 'Página inicial'], ['menu', 'inicio', 'Menu lateral'], ['quemsomos', 'inicio', 'Quem somos'], ['cardapio', 'cardapio', 'Cardápio'], ['resumo', 'cardapio', 'Janela do resumo'], ['info', 'cardapio', 'Informações do pedido'], ['fora', 'cardapio', 'Fora do ar']];
             const novo = document.createElement('div'); novo.className = 'rd-tema-partes';
             novo.innerHTML = '<div class="rd-tema-rot">Editar</div><div class="rd-tema-grade">' + partes.map(([b, pg, n]) => `<button type="button" class="rd-tema-parte" data-bloco-btn="${pg}:${b}" onclick="window.trocarBlocoTema('${b}', '${pg}')">${n}</button>`).join('') + '</div>';
             grupos.replaceWith(novo);
@@ -18987,6 +19009,8 @@ function rdTituloLinhaGasto(row) {
     const nome = sel && sel.value && op && sel.value !== window.SENTINELA_ADICIONAR_GASTO ? op.textContent : (row.dataset.ntDesc ? rdNomeProprio(row.dataset.ntDesc) : 'Novo item');
     const tot = Number(row.querySelector('.gasto-lote-total')?.value || 0);
     cab.querySelector('span').textContent = nome;
+    const tx = q => { const e = row.querySelector(q); return e && e.value && !/^__/.test(e.value) ? (e.selectedOptions?.[0]?.textContent || '').trim() : ''; }, u = Number(row.querySelector('.gasto-lote-unit')?.value || 0), sb = cab.querySelector('small');
+    if (sb) sb.textContent = [tx('.gasto-lote-marca-select'), u > 0 ? `${row.querySelector('.gasto-lote-qtd')?.value || 0} × R$ ${u.toFixed(2).replace('.', ',')}` : '', tx('.gasto-lote-comprador')].filter(Boolean).join(' · ');
     cab.querySelector('b').textContent = `R$ ${tot.toFixed(2).replace('.', ',')}`;
 }
 function rdCabLinhasGasto() {
@@ -18994,8 +19018,8 @@ function rdCabLinhasGasto() {
     rows.forEach(row => {
         if (!row.querySelector('.rd-gl-cab')) {
             const td = document.createElement('td'); td.className = 'rd-gl-cab'; td.colSpan = 20;
-            td.innerHTML = '<span></span><b></b><i class="fas fa-chevron-down"></i>';
-            td.onclick = () => row.classList.toggle('rd-fechada');
+            td.innerHTML = '<div class="nv-gc"><span></span><small></small></div><b></b><i class="fas fa-chevron-down"></i><button type="button" class="nv-gc-x" title="Remover linha" aria-label="Remover linha"><i class="fas fa-trash"></i></button>';
+            td.onclick = e => { if (e.target.closest('.nv-gc-x')) return window.removerLinhaGastoLote(row.querySelector('.gastos-acoes-cell button')); row.classList.toggle('rd-fechada'); };
             row.prepend(td);
             if (rows.length > 1) rows.forEach(r => { if (r !== row) r.classList.add('rd-fechada'); });
         }
@@ -19006,7 +19030,7 @@ function rdCabLinhasGasto() {
     const alvo = document.getElementById('gastos-lote-rows');
     let ocupado = false;
     if (alvo && window.MutationObserver) new MutationObserver(() => { if (ocupado) return; ocupado = true; try { rdCabLinhasGasto(); } catch (e) {} ocupado = false; }).observe(alvo, { childList: true });
-    document.addEventListener('input', e => { const r = e.target.closest?.('.gasto-lote-row'); if (r) rdTituloLinhaGasto(r); });
+    ['input', 'change'].forEach(t => document.addEventListener(t, e => { const r = e.target.closest?.('.gasto-lote-row'); if (r) rdTituloLinhaGasto(r); }));
 })();
 
 // Recorte quadrado: girar (90°) e centralizar, além de zoom, posição e original.
@@ -19704,11 +19728,7 @@ window.abrirCliente = function(k, manterFiltro) {
         const pg = normalizarStatusPagamentoPedido(p.Status_Pagamento || 'Pendente');
         const num = extrairNumeroIdPedido(p.ID_do_Pedido);
         const conta = st !== 'Cancelado' && st !== 'Pedidos Orçados';
-        return `<div class="rd-cli-ped ${conta ? '' : 'fora'}" role="button" tabindex="0" onclick="window.rdAbrirPedidoCliente('${esc(p.ID_do_Pedido)}')" title="Abrir pedido">
-            <div class="rd-cli-ped-a"><b>${esc(p.Data_Entrega || '—')}</b><small>${esc(p.Horario_Entrega || '')}${num ? ` · nº ${esc(String(num).slice(-6))}` : ''}</small><small class="rd-cli-ped-id">${esc(nomeDe(p))} · ${esc(telDe(p))}</small></div>
-            <div class="rd-cli-ped-b">${pill(st === 'Pedidos Orçados' ? 'Orçamento' : st, clsSt(st))}${st === 'Pedidos Orçados' || st === 'Cancelado' ? '' : pill(pg, pg === 'Pago 100%' ? 'ok' : pg === 'Pago 50%' ? 'meio' : 'pend')}</div>
-            <div class="rd-cli-ped-v"><b>${rdBRL(v)}</b>${conta && pg !== 'Pago 100%' ? `<small>falta ${rdBRL(v - rdPagoPedido(p, v))}</small>` : ''}</div>
-        </div>`;
+        return nvHistCliente(p, st, v, pg, conta);
     }).join('');
     const temVar = c.listaTels.length > 1 || c.listaNomes.length > 1;
     const faixa = f ? (() => {
@@ -20146,7 +20166,7 @@ function rdEncaixarIframe(moldura, f, tipo, folga = 0) {
     const [bw, bh] = RD_APARELHOS[tipo] || RD_APARELHOS.computador;
     const larg = Math.max(160, moldura.clientWidth - folga), alt = Math.max(200, moldura.clientHeight - folga);
     const escala = Math.min(1, larg / bw, alt / bh);
-    Object.assign(f.style, { width: `${bw}px`, height: `${bh}px`, transform: `scale(${escala})`, transformOrigin: 'top left', marginLeft: `${Math.max(0, (larg - bw * escala) / 2)}px`, marginTop: '0', flex: 'none', border: '0', borderRadius: tipo === 'computador' ? '6px' : '18px', boxShadow: '0 0 0 1px rgba(0,0,0,.08)' });
+    Object.assign(f.style, { width: `${bw}px`, height: `${bh}px`, transform: `scale(${escala})`, transformOrigin: 'top left', marginLeft: `${Math.max(0, (larg - bw * escala) / 2)}px`, marginTop: moldura.id === 'tema-previa-moldura' ? `${Math.max(0, (alt - bh * escala) / 2)}px` : '0', marginBottom: `-${bh}px`, flex: 'none', border: '0', borderRadius: tipo === 'computador' ? '6px' : '18px', boxShadow: '0 0 0 1px rgba(0,0,0,.08)' });
     return escala;
 }
 window.trocarAparelhoAoVivo = function(tipo) {
@@ -20489,7 +20509,7 @@ window.ajustarMolduraPrevia = function() {
     window.rdImportarNota = function() {
         let m = document.getElementById('rd-modal-nota-in');
         if (!m) { m = document.createElement('div'); m.id = 'rd-modal-nota-in'; m.className = 'modal'; m.addEventListener('click', e => { if (e.target === m) window.closeModal('rd-modal-nota-in'); }); document.body.appendChild(m); }
-        m.innerHTML = `<div class="modal-content rd-mini-modal rd-nt-in"><div class="modal-header"><h3>Importar nota fiscal</h3><button class="close-modal" onclick="window.closeModal('rd-modal-nota-in')">&times;</button></div>
+        m.innerHTML = `<div class="modal-content rd-mini-modal rd-nt-in"><div class="modal-header"><h3>Importar nota</h3><button class="close-modal" onclick="window.closeModal('rd-modal-nota-in')">&times;</button></div>
             <div class="modal-body">
                 <label class="rd-contato-bt"><i class="fas fa-file-arrow-up"></i><span><b>PDF ou XML da nota</b><small>NFC-e / NF-e. Pode escolher junto a foto do cupom.</small></span><input type="file" accept=".pdf,application/pdf,.xml,text/xml,application/xml,image/*" multiple hidden onchange="window.rdNotaArquivo(this)"></label>
                 <label class="rd-contato-bt"><i class="fas fa-camera"></i><span><b>Foto do cupom</b><small>Lê as medidas (ex.: 1X500G) e os descontos que só aparecem no papel. Sozinha, também lê os itens.</small></span><input type="file" accept="image/*" multiple hidden onchange="window.rdNotaArquivo(this)"></label>
@@ -21137,7 +21157,10 @@ document.addEventListener('change', async e => {
         });
         const busca = dd.querySelector('.rd-dd-busca input');
         if (busca) {
-            busca.addEventListener('input', () => { const q = norm(busca.value); dd.querySelectorAll('.rd-dd-op').forEach(el => { el.hidden = !!q && !norm(el.textContent).includes(q); }); marcar(0); });
+            busca.addEventListener('input', () => { const q = norm(busca.value); let achou = 0; dd.querySelectorAll('.rd-dd-op').forEach(el => { const fora = !!q && (!norm(el.textContent).includes(q) || !dd.contains(el)); el.hidden = fora; if (!fora) achou++; });
+                dd.querySelectorAll('.rd-dd-grp').forEach(g => { let n = g.nextElementSibling, tem = false; while (n && !n.classList.contains('rd-dd-grp')) { if (!n.hidden) tem = true; n = n.nextElementSibling; } g.hidden = !tem; });
+                let v = dd.querySelector('.rd-dd-vazio'); if (!v) { v = document.createElement('div'); v.className = 'rd-dd-vazio'; v.textContent = 'Nada encontrado'; dd.querySelector('.rd-dd-lista').appendChild(v); } v.hidden = achou > 0;
+                dd.querySelector('.rd-dd-lista').scrollTop = 0; marcar(0); });
             if (!celular) setTimeout(() => busca.focus({ preventScroll: true }), 0);
         }
         const selEl = dd.querySelector('.rd-dd-op.sel');
@@ -21619,20 +21642,20 @@ window.rdMenuArrastar = function(ev) {
             if (!ed.querySelector('.rd-anx-bt')) ed.insertAdjacentHTML('beforeend', `<label class="gastos-icon-btn rd-anx-bt" title="Anexar foto ou PDF da nota"><i class="fas fa-paperclip"></i><input type="file" accept="image/*,.pdf,application/pdf,.xml" multiple hidden onchange="window.rdAnexarInput('edit', this)"></label>`);
             if (!document.getElementById('rd-anx-edit')) ed.insertAdjacentHTML('afterend', '<div id="rd-anx-edit" class="rd-anx-lista vazio"></div>');
         }
-        const pl = document.getElementById('gasto-lote-nota-unica'); if (pl) pl.placeholder = 'Link da nota (opcional)';
+        const pl = document.getElementById('gasto-lote-nota-unica'); if (pl) pl.placeholder = 'Cole o link da nota fiscal';
     }
     // Janela de importar: PDF/XML, foto do cupom ou texto colado
     window.rdNotaJanela = function() {
         let m = document.getElementById('rd-modal-imp');
         if (!m) { m = document.createElement('div'); m.id = 'rd-modal-imp'; m.className = 'modal'; m.addEventListener('click', e => { if (e.target === m) window.closeModal('rd-modal-imp'); }); document.body.appendChild(m); }
         const base = window.__rdNotaBase, fotos = (window.__rdNotaFotoDados || []).length;
-        m.innerHTML = `<div class="modal-content rd-mini-modal rd-imp"><div class="modal-header"><h3>Importar nota fiscal</h3><button class="close-modal" onclick="window.closeModal('rd-modal-imp')">&times;</button></div>
+        m.innerHTML = `<div class="modal-content rd-mini-modal rd-imp"><div class="modal-header"><h3>Importar nota</h3><button class="close-modal" onclick="window.closeModal('rd-modal-imp')">&times;</button></div>
             <div class="modal-body">
-                <p class="rd-imp-dica">Envie o <b>PDF ou XML</b> da nota e, se quiser as medidas e os descontos, também a <b>foto do cupom</b> (em qualquer ordem). Os itens entram direto no lançamento para você conferir.</p>
+                <p class="rd-imp-dica">Envie a nota e, para trazer medidas e descontos, também a foto do cupom. Os itens entram no lançamento para você conferir.</p>
                 ${base || fotos ? `<div class="rd-imp-ja">${base ? `<span class="rd-vchip ok"><i class="fas fa-check"></i> Nota: ${base.itens.length} itens</span>` : ''}${fotos ? `<span class="rd-vchip ok"><i class="fas fa-camera"></i> ${fotos} foto(s) lida(s)</span>` : ''}</div>` : ''}
                 <div class="rd-imp-ops">
                     <label class="rd-imp-op"><i class="fas fa-file-pdf"></i><b>PDF ou XML</b><small>da nota fiscal</small><input type="file" accept=".pdf,application/pdf,.xml,text/xml,application/xml" multiple hidden onchange="window.closeModal('rd-modal-imp'); window.rdNotaEntrada(this)"></label>
-                    <label class="rd-imp-op"><i class="fas fa-camera"></i><b>Foto do cupom</b><small>medidas e descontos</small><input type="file" accept="image/*" multiple hidden onchange="window.closeModal('rd-modal-imp'); window.rdNotaEntrada(this)"></label>
+                    <label class="rd-imp-op"><i class="fas fa-camera"></i><b>Foto</b><small>do cupom</small><input type="file" accept="image/*" multiple hidden onchange="window.closeModal('rd-modal-imp'); window.rdNotaEntrada(this)"></label>
                     <button type="button" class="rd-imp-op" onclick="document.getElementById('rd-imp-texto').classList.toggle('aberto')"><i class="fas fa-paste"></i><b>Colar texto</b><small>da página da nota</small></button>
                 </div>
                 <div id="rd-imp-texto" class="rd-nt-in-texto"><textarea rows="5" placeholder="Abra o QR code da nota no celular, selecione tudo, copie e cole aqui."></textarea><button type="button" class="btn btn-primary" onclick="window.rdNotaEntradaTexto()"><i class="fas fa-wand-magic-sparkles"></i> Ler texto</button></div>
@@ -22205,6 +22228,7 @@ function nvCalcEmb() {
         const o = res.porPedido[p.ID_do_Pedido] = { ...d, faltas: [], manual: !!fixas };
         const n = {}; d.bx.forEach(b => { n[b.id] = (n[b.id] || 0) + 1; }); adesivos.forEach(a => { if (d.bx.length) { n[a.id] = d.bx.length; livre[a.id] = (livre[a.id] || 0) - d.bx.length; } });
         Object.entries(n).forEach(([id, q]) => { const f = q - Math.max(0, antes[id] || 0); if (f > 0) o.faltas.push({ id, nome: embs.find(e => e.id === id)?.nome || '', f }); });
+        o.usa = Object.entries(n).map(([id, q]) => ({ e: embs.find(e => e.id === id), q, tem: Math.max(0, antes[id] || 0) })).filter(x => x.e);
         if (!fixas && d.bx.length + d.resto.length) { // com mais caixas em estoque, usaria menos?
             const sem = {}; embs.forEach(e => { sem[e.id] = 999; }); const ideal = nvDividir(itens, sem);
             if (ideal.bx.length && (ideal.bx.length < d.bx.length || d.resto.length)) { const c = {}; ideal.bx.forEach(b => { c[b.id] = (c[b.id] || 0) + 1; }); o.ideal = { n: ideal.bx.length, nomes: Object.entries(c).filter(([id, q]) => q > (antes[id] || 0)).map(([id]) => embs.find(e => e.id === id)?.nome) }; }
@@ -22219,7 +22243,7 @@ const nvAdes = n => nvEmbs().filter(e => e.porCaixa).map(e => `${n} ${n === 1 ? 
 function nvResumoCaixas(n, sep = ' · ') { const a = n ? nvAdes(n) : ''; return nvCx(n) + (a ? sep + a : ''); }
 function nvHtmlCaixa(b) {
     const cor = nvUmaCor.find(x => x[0] === b.g) || ['', '#EEE8DC', '#5C5F4E'], n = b.linhas.reduce((a, l) => a + l.u, 0), mais = b.linhas.length ? nvCabe(b, b.linhas[0].i) : 0, pc = Math.round((1 - b.livre) * 100);
-    return `<div class="nv-cx"><div class="nv-cx-t"><b>${nvEsc(b.emb.nome)}</b><span class="nv-cx-g" style="background:${cor[1]};color:${cor[2]}">${nvEsc(b.g)}</span><span class="nv-cx-n">${mais < 1 ? n : `${n}/${n + mais}`}${mais < 1 ? nvIc('check') : `<em title="Ainda ${mais === 1 ? 'cabe 1' : `cabem ${mais}`}">${mais}</em>`}</span></div>
+    return `<div class="nv-cx"><div class="nv-cx-t"><b>${nvEsc(b.emb.nome)}</b><span class="nv-cx-g" style="background:${cor[1]};color:${cor[2]}">${nvEsc(b.g)}</span><span class="nv-cx-n">${mais < 1 ? n : `${n}/${n + mais}`}${mais < 1 ? nvIc('circle-check') : `<em title="Ainda ${mais === 1 ? 'cabe 1' : `cabem ${mais}`}">${mais}</em>`}</span></div>
         <div class="nv-cx-b"><i style="width:${pc}%"></i></div>${b.linhas.map(l => `<div class="nv-cx-l"><b>${fmtEst(l.u)} un</b><span>${nvEsc(l.n)}</span></div>`).join('')}</div>`;
 }
 // Caixas dentro do pedido aberto
@@ -22240,7 +22264,7 @@ function nvAvisoCaixas(d) {
     const l = [];
     if (d.resto?.length) l.push(`<div class="nv-av r">Faltou caixa para: ${d.resto.map(x => `<b>${fmtEst(x.u)} ${nvEsc(x.n)}</b>`).join(', ')}.</div>`);
     if (d.semCaixa?.length) l.push(`<div class="nv-av n">Sem embalagem cadastrada: ${[...new Set(d.semCaixa.map(x => nvEsc(x.n)))].join(', ')}.</div>`);
-    if (d.ideal) l.push(`<div class="nv-av a">Não há ${nvEsc(d.ideal.nomes.filter(Boolean).join(' e ') || 'caixa')} suficiente em estoque. Com mais delas, este pedido usaria ${nvCx(d.ideal.n)}.</div>`);
+    if (d.ideal) l.push(`<div class="nv-av a">Não há ${nvEsc(d.ideal.nomes.filter(Boolean).join(' e ') || 'caixa')} suficiente em estoque.<br>Com mais delas, este pedido usaria ${nvCx(d.ideal.n)}.</div>`);
     return l.join('');
 }
 // Janela "Caixas do pedido": trocar, incluir e tirar
@@ -22258,11 +22282,11 @@ function nvPintarCaixas() {
         const mine = f.L.filter(c => c.g === g), r = nvEncher(mine.map(c => op.find(e => e.id === c.id)).filter(Boolean), its);
         return `<section class="nv-aj"><div class="nv-aj-t"><p>${nvEsc(g)}</p><span>${fmtEst(its.reduce((a, i) => a + i.u, 0))} un</span><button type="button" class="btn btn-outline" onclick="window.nvCxInc('${nvEsc(g)}','${op[0].id}')">${nvIc('plus')} Incluir caixa</button></div>
             ${r.bx.map((b, k) => { const c = mine[k], n = b.linhas.reduce((a, l) => a + l.u, 0), m = b.linhas.length ? nvCabe(b, b.linhas[0].i) : 0;
-                return `<div class="nv-aj-c"><div class="nv-aj-l"><select aria-label="Trocar caixa" onchange="window.__nvCx.L[${c.i}].id=this.value; window.nvCxPintar()">${op.map(e => `<option value="${e.id}" ${e.id === c.id ? 'selected' : ''}>${nvEsc(e.nome)}</option>`).join('')}</select><div class="nv-cx-b"><i style="width:${Math.round((1 - b.livre) * 100)}%"></i></div><b>${n}/${n + m}</b><button type="button" class="rd-ib del" aria-label="Tirar caixa" title="Tirar caixa" onclick="window.__nvCx.L.splice(${c.i},1); window.nvCxPintar()">${nvIc('trash')}</button></div>
+                return `<div class="nv-aj-c"><div class="nv-aj-l"><select aria-label="Trocar caixa" onchange="window.__nvCx.L[${c.i}].id=this.value; window.nvCxPintar()">${op.map(e => `<option value="${e.id}" ${e.id === c.id ? 'selected' : ''}>${nvEsc(e.nome)}</option>`).join('')}</select><div class="nv-cx-b"><i style="width:${Math.round((1 - b.livre) * 100)}%"></i></div><b class="nv-cx-n">${n}/${n + m}${!b.linhas.length ? '' : m < 1 ? nvIc('circle-check') : `<em title="Ainda ${m === 1 ? 'cabe 1' : `cabem ${m}`}">${m}</em>`}</b><button type="button" class="rd-ib del" aria-label="Tirar caixa" title="Tirar caixa" onclick="window.__nvCx.L.splice(${c.i},1); window.nvCxPintar()">${nvIc('trash')}</button></div>
                 ${b.linhas.length ? b.linhas.map(l => `<div class="nv-cx-l"><b>${fmtEst(l.u)} un</b><span>${nvEsc(l.n)}</span></div>`).join('') : '<div class="nv-cx-l"><span>Caixa vazia</span></div>'}</div>`; }).join('')}
             ${r.resto.length ? `<div class="nv-av r">Falta caixa para ${r.resto.map(x => `${fmtEst(x.u)} ${nvEsc(x.n)}`).join(', ')}.</div>` : ''}</section>`;
     }).join('');
-    modalEst('modal-nv-caixas', 'Caixas do pedido', `<div class="nv-aj-cab"><b>${nvEsc(p.Nome_Cliente || 'Cliente')}</b><span>${nvEsc(rdDataHoraPedido(p))}</span></div>${secoes}
+    modalEst('modal-nv-caixas', 'Caixas do pedido', `<div class="nv-aj-cab"><b>${nvEsc(p.Nome_Cliente || 'Cliente')}</b><span>${nvEsc(nvDiaHora(p))}</span></div>${secoes}
         <div class="nv-aj-res"><span>Este pedido usa</span><b>${nvResumoCaixas(f.L.length, ' e ')}</b></div>${Array.isArray(p.Caixas) && p.Caixas.length ? '<button type="button" class="nv-lk" onclick="window.nvCxSalvar(true)">Voltar à divisão automática</button>' : ''}
         <div class="est-bts"><button type="button" class="btn btn-outline" onclick="window.closeModal('modal-nv-caixas')">Cancelar</button><button type="button" class="btn btn-primary" onclick="window.nvCxSalvar()">Salvar</button></div>`, 600);
 }
@@ -22370,10 +22394,10 @@ window.nvExcluirEmb = function(id) {
     });
 };
 window.nvDetalheEmb = function(id) {
-    const e = window.__estEmb.find(x => x.id === id); if (!e) return; const r = nvCalcEmb().porEmb[id], disp = r.fisico - r.periodo;
+    const e = window.__estEmb.find(x => x.id === id); if (!e) return; const C = nvCalcEmb(), r = C.porEmb[id], disp = r.fisico - r.periodo;
     const peds = r.pedidos.filter(x => x.dentro);
-    modalEst('modal-nv-det', nvEsc(e.nome), `<div class="rd-tres"><div><span>Em estoque</span><b>${fmtEst(r.fisico)} un</b></div><div><span>Pedidos</span><b>${fmtEst(r.periodo)} un</b></div><div><span>${disp < 0 ? 'Pendente' : 'Disponível'}</span><b class="${disp < 0 ? 'neg' : 'pos'}">${fmtEst(Math.abs(disp))} un</b></div></div>
-        <div class="rd-sub-tit" style="margin-top:12px">Pedidos (${textoPeriodoEst()})</div>${peds.map(x => { const m = new Map(); x.bx.forEach(b => b.linhas.forEach(l => m.set(l.n, (m.get(l.n) || 0) + l.u))); return `<div class="rd-ped-lin"><div><b>${nvEsc(x.p.Nome_Cliente || 'Cliente')}</b><small>${nvEsc(rdDataHoraPedido(x.p))}</small>${[...m].map(([n, u]) => `<small>${fmtEst(u)} ${nvEsc(n)}</small>`).join('')}</div><div class="dir"><b>${x.q} un</b></div></div>`; }).join('') || '<div class="rd-nada">Nenhum pedido neste período.</div>'}`, 520);
+    modalEst('modal-nv-det', nvEsc(e.nome), `<div class="nv-tres cen"><div><span>Em estoque</span><b>${fmtEst(r.fisico)} un</b></div><div><span>Pedidos</span><b>${fmtEst(r.periodo)} un</b></div><div><span>${disp < 0 ? 'Pendente' : 'Disponível'}</span><b class="${disp < 0 ? 'neg' : 'pos'}">${fmtEst(Math.abs(disp))} un</b></div></div>
+        <section class="nv-det"><p><span>Pedidos</span></p>${peds.map(x => { const G = new Map(), tb = C.porPedido[x.p.ID_do_Pedido]?.bx || x.bx; tb.forEach(b => { const o = G.get(b.id) || { n: 0, m: new Map() }; o.n++; b.linhas.forEach(l => o.m.set(l.n, (o.m.get(l.n) || 0) + l.u)); G.set(b.id, o); }); return `<div class="nv-det-p" role="button" tabindex="0" onclick="window.rdVerPedidoCupom('${nvEsc(x.p.ID_do_Pedido)}')"><div class="nv-det-pt"><b>${nvEsc(x.p.Nome_Cliente || 'Cliente')}</b><small>${nvDiaHora(x.p)}</small></div>${[...G].map(([k, o]) => `<div class="nv-det-cx"><b>${o.n} - ${nvEsc(window.__estEmb.find(y => y.id === k)?.nome || '')}</b><div>${[...o.m].map(([n, u]) => `<span>${fmtEst(u)} ${nvEsc(n)}</span>`).join('')}</div></div>`).join('')}</div>`; }).join('') || '<small class="nv-det-z">Nenhum pedido neste período.</small>'}</section>`, 480);
 };
 
 // ---------- Item pronto ----------
@@ -22411,9 +22435,8 @@ window.renderEstoque = function() {
     box.dataset.montado = '1';
     box.innerHTML = `<div class="rd-topo"><h1 class="rd-tit">Estoque</h1><div class="rd-topo-acoes">${novo ? `<button type="button" class="btn btn-primary rd-btn-topo" onclick="${novo[1]}" title="${novo[0]}">${nvIc('plus')}<span>${novo[0]}</span></button>` : ''}</div></div>
         <div class="nv-segs">${seg(NV_EST)}${seg(NV_EST2)}</div>
-        <div class="nv-filtros" data-nv="est">${a === 'lancamentos' ? '' : `<label class="nv-f per"><span>Período dos pedidos</span><input type="text" readonly id="est-periodo-display" class="rd-data" value="${textoPeriodoEst()}" onclick="window.abrirPeriodoEstoque()"></label>`}
-            <label class="nv-f busca"><span>Buscar</span><input type="search" class="nv-lupa" placeholder="${ph}" value="${nvEsc(window.__estBusca)}" oninput="window.__estBusca=this.value; window.renderEstoqueLista();"></label>
-            ${['embalagens', 'pedidos'].includes(a) ? `<div class="nv-f sit"><span>Situação</span><div class="nv-sit">${[['', a === 'pedidos' ? 'Todos' : 'Todas'], ['p', a === 'pedidos' ? 'Pendentes' : 'Pendente'], ...(a === 'embalagens' ? [['d', 'Disponível']] : [])].map(([v, t]) => `<button type="button" class="${(window.__nvSit || '') === v ? 'on' : ''}" onclick="window.__nvSit='${v}'; this.parentElement.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b===this)); window.renderEstoqueLista()">${t}</button>`).join('')}</div></div>` : ''}
+        <div class="nv-filtros" data-nv="est" data-aba="${a}">${a === 'lancamentos' ? '' : `<label class="nv-f per"><span>Período dos pedidos</span><input type="text" readonly id="est-periodo-display" class="rd-data" value="${textoPeriodoEst()}" onclick="window.abrirPeriodoEstoque()"></label>`}
+            <label class="nv-f busca"><span>Buscar</span><input type="search" class="nv-lupa" placeholder="${ph}" value="${nvEsc(window.__estBusca)}" oninput="window.__estBusca=this.value; window.renderEstoqueLista();"></label>${a === 'embalagens' ? '<div class="nv-f nv-f-sit"><span>Situação</span><div class="nv-sit" role="radiogroup" aria-label="Situação"></div></div>' : ''}
             <button type="button" class="nv-limpar" onclick="window.limparFiltrosEstoque()">${nvIc('eraser')}<span>Limpar filtros</span></button></div>
         <div id="est-resumo-area" style="display:none"></div><div id="est-lista-area"></div>`;
     window.nvFiltros?.(); window.renderEstoqueLista();
@@ -22446,10 +22469,11 @@ window.renderEstoqueLista = function() {
 function nvListaEmb(lista, q) {
     const c = nvCalcEmb(), L = nvEmbs(); if (!L.length) { lista.innerHTML = nvVazio('Nenhuma embalagem ainda.', `<span>Cadastre as caixas com medidas e quanto comportam: os pedidos passam a dizer quantas vão usar.</span><button type="button" class="btn btn-primary" onclick="window.nvFormEmb()">${nvIc('plus')} Nova embalagem</button>`); return; }
     const disp = e => c.porEmb[e.id].fisico - c.porEmb[e.id].periodo, nP = L.filter(e => disp(e) < 0).length;
+    const sb = document.querySelector('#t-estoque-prod .nv-sit'); if (sb) sb.innerHTML = [['', 'Todas'], ['p', 'Pendente'], ['d', 'Disponível']].map(([v, t]) => { const on = (window.__nvSit || '') === v; return `<button type="button" role="radio" aria-checked="${on}" class="${on ? 'on' : ''}" onclick="window.__nvSit='${v}'; window.renderEstoqueLista()">${t}${v === 'p' && nP ? `<b>${nP}</b>` : ''}</button>`; }).join('');
     const vis = L.filter(e => !q || normEst([e.nome, ...(e.comporta || []).map(x => x.n)].join(' ')).includes(q)).filter(e => !window.__nvSit || (window.__nvSit === 'p') === (disp(e) < 0));
     lista.innerHTML = vis.length ? `<div class="rd-boxes rd-ebx nv-emb"><div class="rd-bxh rd-eb-h"><span>Embalagem</span><span>Medidas</span><span>Estoque</span><span>Pedidos</span><span>Status</span><span>Ações</span></div>${vis.map(e => { const r = c.porEmb[e.id], d = disp(e), md = [['A', e.altura], ['L', e.largura], ['C', e.comprimento]].filter(x => x[1] > 0);
-        return `<div class="rd-eb ${d < 0 ? 'pend' : 'ok'}"><div class="rd-eb-nome nv-emb-n">${e.foto ? `<button type="button" class="nv-emb-f" style="background-image:url('${nvEsc(e.foto)}')" aria-label="Ver foto" onclick="window.nvVerFotoEmb('${e.id}')"></button>` : ''}<div><div class="rd-eb-tit" role="button" tabindex="0" onclick="window.nvDetalheEmb('${e.id}')">${nvEsc(e.nome)}</div><div class="rd-eb-prods">${e.porCaixa ? '<span><em>1 em cada caixa</em></span>' : (e.comporta || []).map(x => `<span>${nvEsc(x.n)} <em>${fmtEst(x.q)} un</em></span>`).join('')}</div></div></div>
-        <div class="rd-eb-v"><span class="rd-eb-rot">Medidas</span>${md.length ? md.map(x => `<b class="nv-md">${x[0]}: ${fmtEst(x[1])} cm</b>`).join('') : '<b>–</b>'}</div><div class="rd-eb-v"><span class="rd-eb-rot">Estoque</span><b>${fmtEst(r.fisico)} un</b></div><div class="rd-eb-v"><span class="rd-eb-rot">Pedidos</span><b class="rd-eb-ped" role="button" tabindex="0" onclick="window.nvDetalheEmb('${e.id}')">${fmtEst(r.periodo)} un</b></div>
+        return `<div class="rd-eb ${d < 0 ? 'pend' : 'ok'}"><div class="rd-eb-nome nv-emb-n">${e.foto ? `<button type="button" class="nv-emb-f" style="background-image:url('${nvEsc(e.foto)}')" aria-label="Ver foto" onclick="window.nvVerFotoEmb('${e.id}')"></button>` : ''}<div><div class="rd-eb-tit" role="button" tabindex="0" onclick="window.nvDetalheEmb('${e.id}')">${nvEsc(e.nome)}</div></div></div>
+        <div class="rd-eb-v"><span class="rd-eb-rot">Medidas</span>${md.length ? md.map(x => `<b class="nv-md">${x[0]}: ${fmtEst(x[1])}<em class="nv-so-d"> cm</em></b>`).join('') : '<b><em class="nv-so-c">Medidas: </em>–</b>'}</div><div class="rd-eb-v"><span class="rd-eb-rot">Estoque</span><b>${fmtEst(r.fisico)} un</b></div><div class="rd-eb-v"><span class="rd-eb-rot">Pedidos</span><b class="rd-eb-ped" role="button" tabindex="0" onclick="window.nvDetalheEmb('${e.id}')">${fmtEst(r.periodo)} un</b></div>
         <div class="rd-eb-v"><span class="rd-eb-rot">Status</span><b class="rd-eb-st">${d < 0 ? '−' : ''}${fmtEst(Math.abs(d))} un</b><span class="rd-eb-stl">${d < 0 ? 'Pendente' : 'Disponível'}</span></div>
         <div class="rd-eb-acts"><button type="button" class="rd-ib ed" title="Editar" aria-label="Editar" onclick="window.nvFormEmb('${e.id}')">${nvIc('pen')}</button><button type="button" class="rd-ib vis" title="Lançar entrada" aria-label="Lançar entrada" onclick="window.nvLancarEmb('${e.id}')">${nvIc('plus')}</button><button type="button" class="rd-ib cp" title="Corrigir o estoque" aria-label="Corrigir o estoque" onclick="window.nvLancarEmb('${e.id}','ajuste')">${nvIc('hand')}</button><button type="button" class="rd-ib del" title="Excluir" aria-label="Excluir" onclick="window.nvExcluirEmb('${e.id}')">${nvIc('trash')}</button></div></div>`; }).join('')}</div>` : '<div class="panel-card rd-nada">Nenhuma embalagem neste filtro.</div>';
 }
@@ -22464,7 +22488,7 @@ function nvHistEst(lista, q) {
     window.__estEmb.forEach(it => (ce.porEmb[it.id]?.pedidos || []).forEach(x => G.ped.push({ it, data: pd(x.p), v: -x.q, ped: x.p, det: nvCx(x.q), o: parseHorario(x.p.Horario_Entrega) || 0 })));
     Object.keys(G).forEach(k => { G[k] = G[k].filter(r => !q || normEst([r.it.nome, r.obs, r.ped?.Nome_Cliente, r.det].join(' ')).includes(q)).sort((a, b) => String(b.data).localeCompare(String(a.data)) || b.o - a.o); });
     const at = window.__nvHA || 'prod', L = G[at];
-    lista.innerHTML = `<div class="nv-fx">${nvFich([['prod', 'Produção', G.prod.length], ['ped', 'Pedidos', G.ped.length], ['aj', nvCel() ? 'Ajustes' : 'Ajustes manuais', G.aj.length]], at, 'window.nvHistAba')}<div class="nv-fx-c">${L.map(r => `<div class="nv-hx"><div class="nv-hx-t"><b>${nvEsc(r.it.nome)}</b><b class="${r.v >= 0 ? 'pos' : 'neg'}">${r.v >= 0 ? '+' : ''}${qtdEst(r.it, r.v)}</b></div><div class="nv-hx-m"><span>${isoParaBREst(r.data) || 'Sem data'}</span>${r.id ? `<div><button type="button" class="rd-ib ed" title="Editar" aria-label="Editar" onclick="${r.it.classe === 'embalagem' ? `window.nvLancarEmb('${r.it.id}','${at === 'aj' ? 'ajuste' : 'producao'}','${r.id}')` : `window.abrirEditarLancamento('${r.id}')`}">${nvIc('pen')}</button><button type="button" class="rd-ib del" title="Excluir" aria-label="Excluir" onclick="window.apagarLancamentoEstoque('${r.id}')">${nvIc('trash')}</button></div>` : ''}</div>
+    lista.innerHTML = `<div class="nv-fx">${nvFich([['prod', 'Produção', G.prod.length], ['ped', 'Pedidos', G.ped.length], ['aj', 'Ajustes manuais', G.aj.length]], at, 'window.nvHistAba')}<div class="nv-fx-c">${L.map(r => `<div class="nv-hx"><div class="nv-hx-t"><b>${nvEsc(r.it.nome)}</b><b class="${r.v >= 0 ? 'pos' : 'neg'}">${r.v >= 0 ? '+' : ''}${qtdEst(r.it, r.v)}</b></div><div class="nv-hx-m"><span>${isoParaBREst(r.data) || 'Sem data'}</span>${r.id ? `<div><button type="button" class="rd-ib ed" title="Editar" aria-label="Editar" onclick="${r.it.classe === 'embalagem' ? `window.nvLancarEmb('${r.it.id}','${at === 'aj' ? 'ajuste' : 'producao'}','${r.id}')` : `window.abrirEditarLancamento('${r.id}')`}">${nvIc('pen')}</button><button type="button" class="rd-ib del" title="Excluir" aria-label="Excluir" onclick="window.apagarLancamentoEstoque('${r.id}')">${nvIc('trash')}</button></div>` : ''}</div>
         ${r.ped ? `<div class="nv-hx-d" role="button" tabindex="0" onclick="window.rdVerPedidoCupom('${nvEsc(r.ped.ID_do_Pedido)}')"><small>Pedido</small><span><b>${nvEsc(r.ped.Nome_Cliente || 'Cliente')}</b> · nº ${nvEsc(nvNumPedido(r.ped))} · ${nvEsc(r.det)}</span></div>` : r.obs ? `<div class="nv-hx-d"><small>Observação</small><span>${nvEsc(r.obs)}</span></div>` : ''}</div>`).join('') || `<div class="rd-nada">${{ prod: 'Nenhuma produção lançada.', ped: 'Nenhum pedido usando o estoque.', aj: 'Nenhum ajuste manual.' }[at]}</div>`}</div></div>`;
 }
 // Estoque › Pedidos
@@ -22479,7 +22503,7 @@ function nvPedidosEst(lista, q) {
     const mapa = mapaProdutosEst(), fila = [...peds.values()].sort((a, b) => quando(a.p) - quando(b.p)), resta = {}; mats.forEach(m => { resta[m.it.id] = Math.max(0, m.f); });
     fila.forEach(o => {
         const m = new Map(); o.usos.forEach(u => m.set(u.it.id, { it: u.it, uso: (m.get(u.it.id)?.uso || 0) + u.uso, un: (m.get(u.it.id)?.un || 0) + u.qtd }));
-        m.forEach(({ it, uso, un }) => { const t = resta[it.id] || 0; if (t + 1e-9 < uso) o.faltas.set(it.id, { it, f: uso - t, un: Math.ceil((uso - t) / (uso / un) - 1e-9) }); resta[it.id] = Math.max(0, t - uso); });
+        o.comp = []; m.forEach(({ it, uso, un }) => { const t = resta[it.id] || 0; o.comp.push({ it, uso, un, tem: t }); if (t + 1e-9 < uso) o.faltas.set(it.id, { it, f: uso - t, un: Math.ceil((uso - t) / (uso / un) - 1e-9) }); resta[it.id] = Math.max(0, t - uso); });
         const data = parseDataBR(o.p.Data_Entrega), L = new Map();
         linhasDoPedidoEst(o.p).forEach(l => {
             const v = vinculosDaLinhaEst(l, mapa).map(v => itens.find(i => i.id === v.itemId)).filter(Boolean), conta = v.filter(it => data && !(it.inicio && data < parseDataBR(isoParaBREst(it.inicio))));
@@ -22491,19 +22515,28 @@ function nvPedidosEst(lista, q) {
     const embs = nvEmbs().map(e => ({ e, r: ce.porEmb[e.id] })).filter(x => x.r.periodo > 0).map(x => ({ ...x, falta: Math.max(0, x.r.periodo - x.r.fisico), sobra: Math.max(0, x.r.fisico - x.r.periodo) }));
     const tm = (m, v) => qtdEst(m.it, v) + (m.it.tipo === 'peso' && m.gu > 0 ? ` / ${fmtEst(v === m.falta ? Math.ceil(v / m.gu - 1e-9) : Math.floor(v / m.gu + 1e-9))} un` : '');
     const doTipo = t => mats.filter(m => (nvClasse(m.it) === 'item') === (t === 'prontos'));
-    const base = at === 'pedidos' ? [...mats.map(m => ({ n: m.it.nome, f: m.falta && tm(m, m.falta), s: m.sobra && tm(m, m.sobra) })), ...embs.map(x => ({ n: x.e.nome, f: x.falta && `${x.falta} un`, s: x.sobra && `${x.sobra} un` }))]
-        : at === 'embalagens' ? embs.map(x => ({ n: x.e.nome, f: x.falta && `${x.falta} un`, s: x.sobra && `${x.sobra} un` })) : doTipo(at).map(m => ({ n: m.it.nome, f: m.falta && tm(m, m.falta), s: m.sobra && tm(m, m.sobra) }));
-    const quadro = (t, k, c, z) => { const L = base.filter(x => x[k]); return `<div class="nv-q ${c}"><h3>${t}</h3>${L.map(x => `<div><span>${nvEsc(x.n)}</span><b>${x[k]}</b></div>`).join('') || `<p>${z}</p>`}</div>`; };
-    const topo = base.length ? `<div class="nv-qs">${quadro('Falta', 'f', 'r', 'Nada falta para estes pedidos.')}${quadro('Sobra', 's', 'g', 'Nada sobra depois destes pedidos.')}</div>` : '';
+    const lm = m => ({ t: nvClasse(m.it) === 'item' ? 'Itens prontos' : 'Materiais', n: m.it.nome, p: qtdEst(m.it, m.uso.total), e: qtdEst(m.it, m.f), f: m.falta > 1e-9 && tm(m, m.falta), s: m.falta <= 1e-9 && (m.sobra > 1e-9 ? tm(m, m.sobra) : 'na conta') });
+    const le = x => ({ t: 'Embalagens', n: x.e.nome, p: `${x.r.periodo} un`, e: `${x.r.fisico} un`, f: x.falta && `${x.falta} un`, s: !x.falta && (x.sobra ? `${x.sobra} un` : 'na conta') });
+    const base = at === 'pedidos' ? [...doTipo('prontos').map(lm), ...doTipo('materiais').map(lm), ...embs.map(le)] : at === 'embalagens' ? embs.map(le) : doTipo(at).map(lm);
+    const quadro = (t, k, c, z) => { const L = base.filter(x => x[k]), tipos = [...new Set(L.map(x => x.t))]; return `<div class="nv-q ${c} ${window.__nvQAb?.[t] ? 'ab' : ''}"><h3 onclick="if (window.innerWidth <= 640) { (window.__nvQAb ||= {})['${t}'] = this.parentElement.classList.toggle('ab'); }">${t}</h3>${tipos.map(tp => `${at === 'pedidos' ? `<h4>${tp}</h4>` : ''}${L.filter(x => x.t === tp).map(x => `<div><span>${nvEsc(x.n)}${at === 'pedidos' ? `<small>precisa ${x.p} · tem ${x.e}</small>` : ''}</span><b>${x[k]}</b></div>`).join('')}`).join('') || `<p>${z}</p>`}</div>`; };
+    // Itens pedidos que não estão ligados a nenhum material nem item pronto
+    const fora = new Map(); if (at === 'pedidos') fila.forEach(o => o.linhas.filter(l => l.st !== 'usa').forEach(l => { const k = l.nome + (l.tam ? ` | ${l.tam}` : ''); fora.set(k, (fora.get(k) || 0) + l.qtd); }));
+    const nUn = fila.reduce((a, o) => a + o.linhas.reduce((b, l) => b + l.qtd, 0), 0), nCx = fila.reduce((a, o) => a + (o.cx?.bx.length || 0), 0), nF = fila.filter(o => o.falta).length;
+    const conta = at === 'pedidos' && fila.length ? `<div class="nv-conta"><span><b>${fila.length}</b> ${fila.length === 1 ? 'pedido' : 'pedidos'}</span><span><b>${fmtEst(nUn)}</b> ${nUn === 1 ? 'unidade' : 'unidades'}</span>${nCx ? `<span><b>${nCx}</b> ${nCx === 1 ? 'caixa' : 'caixas'}</span>` : ''}<span class="${nF ? 'r' : 'g'}">${nF ? `<b>${nF}</b> ${nF === 1 ? 'pedido com falta' : 'pedidos com falta'}` : 'O estoque atende todos'}</span></div>` : '';
+    const topo = base.length || fora.size ? `<div class="nv-topo-est">${conta}<div class="nv-qs">${quadro('Falta', 'f', 'r', 'Nada falta para estes pedidos.')}${quadro('Sobra', 's', 'g', 'Nada sobra depois destes pedidos.')}</div>${fora.size ? `<div class="nv-q n"><h3>Fora do estoque</h3><div class="nv-fora">${[...fora].map(([n, u]) => `<div><span>${nvEsc(n)}</span><b>${fmtEst(u)} un</b></div>`).join('')}</div></div>` : ''}</div>` : '';
     let corpo = '';
     if (at === 'pedidos') {
         const vis = fila.filter(o => !soP || o.falta).filter(o => !q || normEst([o.p.Nome_Cliente, o.p.ID_do_Pedido, ...o.linhas.map(l => `${l.nome} ${l.tam}`), ...o.usos.map(u => u.it.nome), ...(o.cx?.bx || []).map(b => b.emb.nome), o.linhas.some(l => l.st === 'fora') ? 'fora do estoque' : ''].join(' ')).includes(q));
         corpo = vis.map(o => {
             const p = o.p, st = normalizarStatusPedidoFluxo(p.Status_do_Pedido || ''), d = parseDataBR(p.Data_Entrega), ab = (window.__nvCxAb = window.__nvCxAb || new Set()).has(p.ID_do_Pedido);
-            const li = l => { const f = l.st === 'usa' && l.ids.map(id => o.faltas.get(id)).filter(Boolean)[0]; const un = f ? Math.min(l.qtd, f.un) : 0; return `<li class="${f ? 'f' : ''}"><b>${fmtEst(l.qtd)} un</b><span>${nvEsc(l.nome)}${l.tam ? `<small>${nvEsc(l.tam)}</small>` : ''}</span>${f ? `<em class="r">${nvIc('triangle-exclamation')} Falta ${fmtEst(un)} un</em>` : l.st === 'usa' ? `<i class="nv-okc">${nvIc('check')}</i>` : `<em class="n">${l.st === 'fora' ? 'Fora do estoque' : 'Não conta no estoque'}</em>`}</li>`; };
-            const fl = [...[...o.faltas.values()].map(f => `Falta <b>${nvEsc(f.it.nome)}: ${qtdEst(f.it, f.f)}${f.it.tipo === 'peso' ? ` / ${fmtEst(f.un)} un` : ''}</b>`), ...(o.cx?.faltas || []).map(f => `Falta <b>${nvEsc(f.nome)}: ${f.f} un</b>`)];
-            return `<div class="nv-pe ${o.falta ? 'falta' : ''}"><div class="nv-pe-c"><div role="button" tabindex="0" onclick="window.rdVerPedidoCupom('${nvEsc(p.ID_do_Pedido)}')"><b>${nvEsc(p.Nome_Cliente || 'Cliente')}</b> <small>nº ${nvEsc(nvNumPedido(p))}</small><p>${d ? `${NV_DIAS[d.getDay()].slice(0, 3)}, ${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}` : 'Sem data'}${p.Horario_Entrega ? ` · ${nvHora(p.Horario_Entrega)}` : ''}${d && d.getTime() < ini ? ' <em>antes do período</em>' : ''}</p></div><span class="nv-stp ${st === 'Pedido Recebido' ? 'a' : st === 'Pedidos Orçados' ? 'n' : ''}">${nvEsc(st === 'Pedidos Orçados' ? 'Orçamento' : st.replace(/^Pedido /, ''))}</span></div>
-                <ul>${o.linhas.map(li).join('') || '<li><span>Pedido sem itens cadastrados</span></li>'}</ul>${fl.length ? `<div class="nv-av r">${fl.join('<br>')}</div>` : ''}
+            const li = l => { const f = l.st === 'usa' && l.ids.map(id => o.faltas.get(id)).filter(Boolean)[0]; const un = f ? Math.min(l.qtd, f.un) : 0; return `<li class="${f ? 'f' : ''}"><b>${fmtEst(l.qtd)} un</b><span>${nvEsc(l.nome)}${l.tam ? `<small>${nvEsc(l.tam)}</small>` : ''}</span>${f ? `<em class="r">${nvIc('triangle-exclamation')} Falta ${fmtEst(un)} un</em>` : l.st === 'usa' ? `<i class="nv-okc">${nvIc('check')}</i>` : `<em class="n">${nvIc('circle-minus')} ${l.st === 'fora' ? 'Fora do estoque' : 'Não conta'}</em>`}</li>`; };
+            // Compilado do pedido: o que ele usa do estoque, por tipo, com o que falta e o que sobra depois dele.
+            const cl = (n, pr, te, f, sb) => `<li><span><b>${nvEsc(n)}</b><small>precisa ${pr} · tem ${te}</small></span><em class="${f ? 'r' : 'g'}">${f ? `${nvIc('triangle-exclamation')} Falta ${f}` : sb ? `Sobra ${sb}` : 'Na conta'}</em></li>`;
+            const cm = x => { const f = x.uso - x.tem, g = x.uso / x.un, pe = x.it.tipo === 'peso'; return cl(x.it.nome, qtdEst(x.it, x.uso), qtdEst(x.it, x.tem), f > 1e-9 ? qtdEst(x.it, f) + (pe ? ` / ${fmtEst(Math.ceil(f / g - 1e-9))} un` : '') : '', f < -1e-9 ? qtdEst(x.it, -f) + (pe ? ` / ${fmtEst(Math.floor(-f / g + 1e-9))} un` : '') : ''); };
+            const cols = [['Itens prontos', (o.comp || []).filter(x => nvClasse(x.it) === 'item').map(cm)], ['Materiais', (o.comp || []).filter(x => nvClasse(x.it) !== 'item').map(cm)], ['Embalagens', (o.cx?.usa || []).map(x => cl(x.e.nome, `${x.q} un`, `${x.tem} un`, x.q > x.tem ? `${x.q - x.tem} un` : '', x.tem > x.q ? `${x.tem - x.q} un` : ''))]].filter(c => c[1].length);
+            const comp = cols.length ? `<div class="nv-comp">${cols.map(([t, L]) => `<section><h4>${t}</h4><ul>${L.join('')}</ul></section>`).join('')}</div>` : '';
+            return `<div class="nv-pe ${o.falta ? 'falta' : ''}"><div class="nv-pe-c"><div role="button" tabindex="0" onclick="window.rdVerPedidoCupom('${nvEsc(p.ID_do_Pedido)}')"><b>${nvEsc(p.Nome_Cliente || 'Cliente')}</b> <small>nº ${nvEsc(nvNumPedido(p))}</small><p>${d ? `${NV_DIAS[d.getDay()].slice(0, 3)}, ${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}` : 'Sem data'}${p.Horario_Entrega ? ` · ${nvHora(p.Horario_Entrega).replace(/^(\d+)h(\d*)$/, (_, h, m) => `${h.padStart(2, '0')}:${m || '00'}`)}` : ''}${d && d.getTime() < ini ? ' <em>antes do período</em>' : ''}</p></div><span class="nv-stp ${st === 'Pedido Recebido' ? 'a' : st === 'Pedidos Orçados' ? 'n' : ''}">${nvEsc(st === 'Pedidos Orçados' ? 'Orçamento' : st.replace(/^Pedido /, ''))}</span></div>
+                <ul>${o.linhas.map(li).join('') || '<li><span>Pedido sem itens cadastrados</span></li>'}</ul>${comp}
                 ${o.cx && (o.cx.bx.length || o.cx.resto.length) ? `<div class="nv-pe-x"><button type="button" aria-expanded="${ab}" onclick="window.nvAbreCx('${nvEsc(p.ID_do_Pedido)}')">${nvIc('boxes-stacked')} ${nvResumoCaixas(o.cx.bx.length)} ${nvIc(ab ? 'chevron-up' : 'chevron-down')}</button><button type="button" class="btn btn-outline" onclick="window.nvAjustarCaixas('${nvEsc(p.ID_do_Pedido)}')">Ajustar</button></div>${ab ? `<div class="nv-cxs">${o.cx.bx.map(nvHtmlCaixa).join('')}</div>` : ''}${nvAvisoCaixas({ ...o.cx, semCaixa: ab ? o.cx.semCaixa : [] })}` : ''}</div>`;
         }).join('') || `<div class="rd-nada">Nenhum pedido${soP ? ' com pendência' : ''} ${q ? 'nesta busca' : `de ${nvEsc(textoPeriodoEst())}`}.</div>`;
     } else {
@@ -22514,7 +22547,7 @@ function nvPedidosEst(lista, q) {
             : doTipo(at).filter(m => (!soP || m.falta) && (!q || normEst([m.it.nome, ...m.uso.porItem.map(p => p.nome), ...m.uso.peds.map(p => p.p.Nome_Cliente)].join(' ')).includes(q))).sort((a, b) => b.falta - a.falta || a.it.nome.localeCompare(b.it.nome, 'pt-BR')).map(m => { const peso = m.it.tipo === 'peso', n = new Set(m.uso.peds.map(x => x.p.ID_do_Pedido)).size; return lin(m.it.nome, m.uso.porItem.map(p => `<span>${nvEsc(p.nome)} – ${fmtEst(p.un)} un</span>`).join(''), qtdEst(m.it, m.uso.total), (peso ? `${fmtEst(m.uso.unidades)} un · ` : '') + plur(n), qtdEst(m.it, m.f), peso && m.gu ? `atende ${fmtEst(Math.min(m.uso.unidades, Math.floor(Math.max(0, m.f) / m.gu + 1e-9)))} un` : '', m.falta ? `Falta ${qtdEst(m.it, m.falta)}` : m.sobra ? `Sobra ${qtdEst(m.it, m.sobra)}` : 'Na conta', peso && m.gu ? `${fmtEst(m.falta ? Math.ceil(m.falta / m.gu - 1e-9) : Math.floor(m.sobra / m.gu + 1e-9))} un` : '', m.falta ? 'pend' : 'ok'); });
         corpo = L.length ? cab({ materiais: 'Material', prontos: 'Item pronto', embalagens: 'Embalagem' }[at]) + L.join('') : '<div class="rd-nada">Nada neste período ou filtro.</div>';
     }
-    lista.innerHTML = `<div class="nv-fx">${nvFich([['pedidos', 'Pedidos'], ['materiais', 'Materiais'], ['prontos', nvCel() ? 'Prontos' : 'Itens prontos'], ['embalagens', nvCel() ? 'Embal.' : 'Embalagens']], at, 'window.nvPedAba')}<div class="nv-fx-c">${topo}${corpo}</div></div>`;
+    lista.innerHTML = `<div class="nv-fx">${nvFich([['pedidos', 'Pedidos'], ['materiais', 'Materiais'], ['prontos', 'Itens prontos'], ['embalagens', 'Embalagens']], at, 'window.nvPedAba')}<div class="nv-fx-c">${topo}${corpo}</div></div>`;
 }
 window.nvAbreCx = id => { const s = window.__nvCxAb = window.__nvCxAb || new Set(); s.has(id) ? s.delete(id) : s.add(id); window.renderEstoqueLista(); };
 // Janela do material: material = pelo peso; item pronto = por unidade
@@ -22554,7 +22587,8 @@ window.nvFiltros = function() {
     const sel = (rot, id, muda) => `<div class="nv-f"><span>${rot}</span><select id="${id}" aria-label="${rot}" onchange="${muda}"></select></div>`;
     const limpa = id => `window.nvLimparBusca('${id}')`;
     window.nvLimparBusca = id => { const b = document.getElementById(id); if (b) { b.value = ''; ['input', 'keyup', 'change'].forEach(t => b.dispatchEvent(new Event(t, { bubbles: true }))); window.rdBarraBusca?.(b); } };
-    montar('t-orcamentos', { limpar: limpa('search-orcamento') });
+    montar('t-orcamentos', {});
+    { const b = document.getElementById('search-orcamento'); if (b) b.placeholder = 'Buscar item no orçamento...'; const c = q('.nv-filtros[data-nv=t-orcamentos] .rd-barra-card'); if (c) c.classList.add('com-livro'); }
     montar('t-prods', { extra: sel('Cardápio', 'nv-p-card', "window.__nvPC=this.value; window.__nvPCat=''; window.renderProdsTable()") + sel('Categoria', 'nv-p-cat', 'window.__nvPCat=this.value; window.renderProdsTable()'), limpar: "window.__nvPC='';window.__nvPCat='';window.nvLimparBusca('search-prod');window.renderProdsTable()" });
     montar('t-cats', { extra: sel('Cardápio', 'nv-c-card', 'window.__nvCC=this.value; window.renderCatsTable()'), limpar: "window.__nvCC='';window.nvLimparBusca('search-cat');window.renderCatsTable()" });
     montar('t-cupons', { limpar: limpa('search-cupom') });
@@ -22598,12 +22632,12 @@ const nvTagCard = id => rdTagOnde(rdNomeCardCurto((window.__cardapios || []).fin
         const conf = p => { const a = rdAlertasPedido(p); return !isPedidoExcluidoPainel(p) && (a.atraso || a.pagamento); };
         const n = (ps || []).filter(conf).length; if (!n) window.__nvConf = false;
         const r = ren.call(this, window.__nvConf ? (ps || []).filter(conf) : ps);
-        if (el) { el.style.display = n ? '' : 'none'; el.classList.toggle('on', !!window.__nvConf); el.setAttribute('aria-pressed', !!window.__nvConf); el.innerHTML = `${nvIc('circle-exclamation')}<b>${n}</b><span class="lg">${n === 1 ? 'pedido' : 'pedidos'}</span> para conferir${window.__nvConf ? nvIc('xmark') : ''}`; }
+        if (el) { el.style.display = n ? '' : 'none'; el.classList.toggle('on', !!window.__nvConf); el.setAttribute('aria-pressed', !!window.__nvConf); el.innerHTML = `${nvIc('circle-exclamation')}<span>${n} <em class="nv-so-d">${n === 1 ? 'pedido' : 'pedidos'}&nbsp;</em>para conferir</span>${window.__nvConf ? nvIc('xmark') : ''}`; }
         nvEtapasCel(); return r;
     };
 })();
 // Celular: etapas só com ícones, com o contador (escolha B)
-const NV_ET = [['file-invoice', 'Orçados'], ['bell', 'Recebido'], ['circle-check', 'Confirmado'], ['bag-shopping', 'Retirada'], ['truck', 'Entregue'], ['ban', 'Cancelado']];
+const NV_ET = [['file-lines', 'Orçados'], ['inbox', 'Recebido'], ['circle-check', 'Confirmado'], ['bag-shopping', 'Retirada'], ['check', 'Entregue'], ['xmark', 'Cancelado']];
 function nvEtapasCel() {
     const k = document.getElementById('kanban-board'); if (!k) return;
     const cols = [...k.querySelectorAll('.kanban-column')]; if (!cols.length) return;
@@ -22612,7 +22646,7 @@ function nvEtapasCel() {
     if (window.__nvEt === undefined) { const p = info.findIndex((x, i) => x.n && i === 2); window.__nvEt = p >= 0 ? p : Math.max(0, info.findIndex(x => x.n)); }
     const at = Math.min(window.__nvEt, cols.length - 1);
     cols.forEach((c, i) => c.classList.toggle('nv-at', i === at));
-    b.innerHTML = `<div role="tablist">${info.map((x, i) => `<button type="button" role="tab" aria-selected="${i === at}" aria-label="${nvEsc(x.t)}: ${x.n}" title="${nvEsc(x.t)}" class="${i === at ? 'on' : ''}" onclick="window.__nvEt=${i}; window.nvEtapasCel()">${nvIc(NV_ET[i]?.[0] || 'list')}${x.n ? `<b>${x.n}</b>` : ''}</button>`).join('')}</div><p>${nvEsc(info[at].t)} · ${info[at].n} ${info[at].n === 1 ? 'pedido' : 'pedidos'}</p>`;
+    b.innerHTML = `<div role="tablist">${info.map((x, i) => `<button type="button" role="tab" aria-selected="${i === at}" aria-label="${nvEsc(x.t)}: ${x.n}" title="${nvEsc(x.t)}" class="${i === at ? 'on' : ''}" onclick="window.__nvEt=${i}; window.nvEtapasCel()">${nvIc(NV_ET[i]?.[0] || 'list')}${x.n || true ? `<b>${x.n}</b>` : ''}</button>`).join('')}</div><p>${nvEsc(info[at].t)} · ${info[at].n} ${info[at].n === 1 ? 'pedido' : 'pedidos'}</p>`;
 }
 window.nvEtapasCel = nvEtapasCel;
 // Pedido aberto: seções, histórico e caixas
@@ -22759,8 +22793,8 @@ window.renderAvisosTable = function() {
     box.innerHTML = '<div class="nv-th nv-av-g"><span>Comunicado</span><span>Cardápio</span><span>Programação</span><span>Status</span><span>Ações</span></div>' + L.map(a => {
         const st = getAvisoStatus(a), ativo = a.ativo !== false, img = window.getAvisoImagens(a)[0] || '', visto = ativo && st.grupo !== 'inativos';
         const nome = st.stClass === 'ativo' ? 'No ar' : st.stClass === 'agendado' ? 'Agendado' : st.st, cls = st.stClass === 'ativo' ? 'g' : st.stClass === 'agendado' ? 'b' : 'n';
-        return `<div class="nv-av-g nv-av-l" data-aviso-id="${a.id}"><div class="nv-av-c"><input type="checkbox" class="bulk-checkbox row-checkbox" value="${a.id}" onchange="window.checkSelection('avisos')" aria-label="Selecionar"><button type="button" class="nv-av-f" ${img ? `style="background-image:url('${nvEsc(img)}')"` : ''} onclick="window.rdPreviewAviso('${a.id}')" aria-label="Ver prévia">${img ? '' : nvIc('comment')}</button><div><b>${nvEsc(String(a.titulo || '').trim() || 'Sem título')}</b><div class="nv-av-m">${sanitizeRichText(a.texto || '')}</div></div></div>
-            <div data-r="Cardápio">${nvTagCard(a.cardapio || 'padrao')}</div><div data-r="Programação" class="nv-av-p">${a.inicio || a.fim ? `${a.inicio ? `<span><b>Início:</b> ${dh(a.inicio)}</span>` : ''}${a.fim ? `<span><b>Fim:</b> ${dh(a.fim)}</span>` : ''}` : 'Sem prazo'}</div><div data-r="Status"><span class="rd-pill ${cls}">${nvEsc(nome)}</span></div>
+        return `<div class="nv-av-g nv-av-l" data-aviso-id="${a.id}"><div class="nv-av-c"><input type="checkbox" class="bulk-checkbox row-checkbox" value="${a.id}" onchange="window.checkSelection('avisos')" aria-label="Selecionar"><button type="button" class="nv-av-f" ${img ? `style="background-image:url('${nvEsc(img)}')"` : ''} onclick="window.rdPreviewAviso('${a.id}')" aria-label="Ver prévia">${img ? '' : nvIc('comment')}</button><div><b>${nvEsc(String(a.titulo || '').trim() || 'Sem título')}</b><div class="nv-av-m">${sanitizeRichText(a.texto || '')}</div><div class="nv-av-tg">${nvTagCard(a.cardapio || 'padrao')}<span class="rd-pill ${cls}">${nvEsc(nome)}</span></div></div></div>
+            <div data-r="Cardápio">${nvTagCard(a.cardapio || 'padrao')}</div><div data-r="Programação" class="nv-av-p ${a.inicio || a.fim ? '' : 'sp'}">${a.inicio || a.fim ? `${a.inicio ? `<span><b>Início<i>:</i></b> ${dh(a.inicio)}</span>` : ''}${a.fim ? `<span><b>Fim<i>:</i></b> ${dh(a.fim)}</span>` : ''}` : 'Sem prazo'}</div><div data-r="Status"><span class="rd-pill ${cls}">${nvEsc(nome)}</span></div>
             <div class="rd-acts"><button type="button" class="rd-ib ed" title="Editar" aria-label="Editar" onclick="window.openEditAviso('${a.id}')">${nvIc('pen')}</button><button type="button" class="rd-ib cp" title="Duplicar" aria-label="Duplicar" onclick="window.copyAviso('${a.id}')">${nvIc('copy')}</button><button type="button" class="rd-ib ${visto ? 'vis' : 'ocu'}" title="${ativo ? 'Ocultar' : 'Mostrar'}${ativo && !visto ? ' (fora da programação)' : ''}" aria-label="Mostrar ou ocultar" onclick="window.togA('${a.id}', ${!ativo})">${nvIc(visto ? 'eye' : 'eye-slash')}</button><button type="button" class="rd-ib del" title="Excluir" aria-label="Excluir" onclick="window.delDoc('avisos','${a.id}')">${nvIc('trash')}</button></div></div>`;
     }).join('');
 };
@@ -22787,9 +22821,7 @@ window.renderAvisosTable = function() {
         L.forEach(x => { const s = document.createElement('span'); s.className = 'nv-chip'; s.textContent = rot(x); const b = document.createElement('button'); b.type = 'button'; b.title = 'Tirar'; b.setAttribute('aria-label', `Tirar ${rot(x)}`); b.innerHTML = nvIc('xmark'); b.onclick = () => grava(l, ler(l.h.value).filter(y => y !== x)); s.append(b); l.ch.append(s); });
         if (!L.length) l.ch.insertAdjacentHTML('beforeend', '<em>Horário livre</em>');
         const m = document.createElement('button'); m.type = 'button'; m.className = 'nv-chip-mais'; m.title = 'Incluir horário'; m.setAttribute('aria-label', 'Incluir horário'); m.innerHTML = nvIc('plus');
-        // Aceita um horário (10h, 14:30) ou um intervalo (8h às 12h).
-        const arruma = v => { const hs = String(v).toLowerCase().match(/\d{1,2}(?:\s*[:h]\s*\d{2})?/g) || []; const f = t => { const [h, mm] = t.replace(/\s/g, '').split(/[:h]/); return +h > 23 || +(mm || 0) > 59 ? '' : `${String(+h).padStart(2, '0')}:${String(+(mm || 0)).padStart(2, '0')}`; }; const r = hs.slice(0, 2).map(f); return !r.length || r.some(x => !x) || hs.length > 2 ? '' : r.length === 2 ? (r[1] > r[0] ? `${r[0]} às ${r[1]}` : '') : r[0]; };
-        m.onclick = () => { const i = document.createElement('input'); i.type = 'text'; i.className = 'nv-chip-in'; i.placeholder = '10h ou 8h às 12h'; i.setAttribute('aria-label', 'Novo horário ou intervalo'); m.replaceWith(i); i.focus(); let ok = false; const fim = salva => { if (ok) return; const v = i.value.trim(), h = v && arruma(v); if (salva && v && !h) { window.showToast('Escreva um horário (10h) ou um intervalo (8h às 12h).', true); if (document.activeElement === i) return; } ok = true; if (salva && h) grava(l, [...ler(l.h.value), h]); else pinta(l); }; i.onblur = () => fim(true); i.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); fim(true); } if (e.key === 'Escape') fim(false); }; };
+        m.onclick = () => nvCampoHora(m, h => h ? grava(l, [...ler(l.h.value), h]) : pinta(l));
         l.ch.append(m);
     }
     linhas.forEach(l => l.a.addEventListener('change', () => pinta(l)));
@@ -22797,8 +22829,16 @@ window.renderAvisosTable = function() {
     linhas.forEach(pinta);
 })();
 
+// Aceita um horário (10h, 14:30) ou um intervalo (8h às 12h).
+const nvArrumaHora = v => { const hs = String(v).toLowerCase().match(/\d{1,2}(?:\s*[:h]\s*\d{2})?/g) || []; const f = t => { const [h, mm] = t.replace(/\s/g, '').split(/[:h]/); return +h > 23 || +(mm || 0) > 59 ? '' : `${String(+h).padStart(2, '0')}:${String(+(mm || 0)).padStart(2, '0')}`; }; const r = hs.slice(0, 2).map(f); return !r.length || r.some(x => !x) || hs.length > 2 ? '' : r.length === 2 ? (r[1] > r[0] ? `${r[0]} às ${r[1]}` : '') : r[0]; };
+function nvCampoHora(m, pronto) {
+    const i = document.createElement('input'); i.type = 'text'; i.className = 'nv-chip-in'; i.placeholder = '10h ou 8h às 12h'; i.setAttribute('aria-label', 'Novo horário ou intervalo'); m.replaceWith(i); i.focus(); let ok = false;
+    const fim = salva => { if (ok) return; const v = i.value.trim(), h = v && nvArrumaHora(v); if (salva && v && !h) { window.showToast('Escreva um horário (10h) ou um intervalo (8h às 12h).', true); if (document.activeElement === i) return; } ok = true; pronto(salva && h ? h : ''); };
+    i.onblur = () => fim(true); i.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); fim(true); } if (e.key === 'Escape') fim(false); };
+}
+
 // ---------- Layout: cartões de tema e cardápio usado no site ----------
-const NV_BOT = [['botoesCapa', 'Botão "Cardápio" da página inicial', 'Botão "Cardápio"'], ['menuLateral', 'Botão "Cardápio" do menu', 'Botão do menu']];
+const NV_BOT = [['botoesCapa', 'Botão "Cardápio" da página inicial', 'Botão "Cardápio"'], ['menuLateral', 'Botão "Fazer pedido" do menu', 'Botão "Fazer pedido"']];
 const nvBotao = (c, k) => (c?.[k] || []).find(b => b && b.acao === 'cardapio' && b.visivel !== false) || null;
 const nvCardDoBotao = b => { if (!b) return ''; const m = String(b.link || '').match(/[?&]menu=([^&#]+)/); return m ? decodeURIComponent(m[1]).toLowerCase() : (b.cardapio || 'padrao'); };
 function nvCardsTema(t) { const c = conteudoEfetivoTema(t, 'inicio'); return NV_BOT.map(([k]) => nvCardDoBotao(nvBotao(c, k))); }
@@ -22861,10 +22901,10 @@ window.aplicarTema = function(id) {
 window.nvNovoTema = function() {
     const no = nvTemaNoAr(), cs = window.__cardapios || [], ini = nvCardsTema(no || { id: '' });
     const op = v => cs.map(c => `<option value="${c.id}" ${c.id === v ? 'selected' : ''}>${nvEsc(c.nome)}</option>`).join('') + `<option value="" ${v ? '' : 'selected'}>Nenhum (botão oculto)</option>`;
-    modalEst('modal-nv-tema', 'Novo tema', `<label>Nome do tema</label><input type="text" id="nv-t-nome" placeholder="Ex.: Natal 2026"><label>Começar a partir de</label><select id="nv-t-base">${temasLista.map(t => `<option value="${t.id}">${nvEsc(t.nome)}</option>`).join('')}</select>
-        <div class="nv-cps"><p class="nv-st">Cardápio no site</p>${NV_BOT.map(([k, n], i) => `<label>${n}</label><select id="nv-t-${k}" onchange="window.nvTemaCards()">${op(ini[i])}</select>`).join('')}<div id="nv-t-cards"></div></div>
-        <div class="nv-par"><div><label>Entra em</label><input type="date" id="nv-t-ini"></div><div><label>Sai em</label><input type="date" id="nv-t-fim"></div></div>
-        <div class="est-bts"><button type="button" class="btn btn-outline" onclick="window.closeModal('modal-nv-tema')">Cancelar</button><button type="button" class="btn btn-primary" onclick="window.nvCriarTema()">Criar e editar</button></div>`, 520);
+    nvJan('modal-nv-tema', 'Novo tema', 460, `<div class="nv-c"><label>Nome do tema</label><input type="text" id="nv-t-nome" placeholder="Ex.: Natal 2026"></div><div class="nv-c"><label>Começar a partir de</label><select id="nv-t-base">${temasLista.map(t => `<option value="${t.id}">${nvEsc(t.nome)}</option>`).join('')}</select></div>
+        <div class="nv-sx nv-sx-cp"><div class="nv-sx-t"><span>Cardápio no site</span></div>${NV_BOT.map(([k, n], i) => `<div class="nv-c"><label>${n}</label><select id="nv-t-${k}" onchange="window.nvTemaCards()">${op(ini[i])}</select></div>`).join('')}<div id="nv-t-cards"></div></div>
+        <div class="nv-dupla"><div class="nv-c"><label>Entra em</label><input type="date" id="nv-t-ini"></div><div class="nv-c"><label>Sai em</label><input type="date" id="nv-t-fim"></div></div>`,
+        `${nvCanc('modal-nv-tema')}<button type="button" class="nv-b1" onclick="window.nvCriarTema()">Criar e editar</button>`);
     window.nvTemaCards();
 };
 window.nvTemaCards = function() { const u = NV_BOT.map(([k]) => document.getElementById(`nv-t-${k}`).value); document.getElementById('nv-t-cards').innerHTML = (window.__cardapios || []).map(c => { const s = u.includes(c.id); return `<div class="nv-t-c"><div><b>${nvEsc(c.nome)}</b><small>${s ? 'Clientes veem e o link abre' : 'Oculto e o link não abre'}</small></div><span class="rd-pill ${s ? 'g' : 'n'}">${s ? 'No site' : 'Fora do site'}</span></div>`; }).join(''); };
@@ -22968,6 +23008,16 @@ window.rdRenderCardapios = function() {
 };
 
 // ---------- Horários › Datas específicas: tabela ----------
+const nvLerH = v => String(v || '').split(/[,;\n]+| e /).map(x => x.trim()).filter(Boolean);
+async function nvGravaHoras(i, L) {
+    const g = (window.__gruposExcecao || [])[i]; if (!g) return; const D = window.cacheExcecoesAgenda || {}, m = {}, h = [...new Set(L)].sort((a, b) => parseHorario(a) - parseHorario(b)).join(', ');
+    g.chaves.forEach(k => { m[k] = { ...D[k], horarios: h }; });
+    try { await setDoc(doc(db, 'config', 'agenda_excecoes'), m, { merge: true }); Object.assign(D, m); window.showToast('Horários atualizados!'); } catch (e) { console.error(e); window.showToast('Erro ao salvar.', true); }
+    window.renderizarExcecoesAgendaLista();
+}
+const nvHorasData = i => { const g = (window.__gruposExcecao || [])[i]; return nvLerH((window.cacheExcecoesAgenda || {})[g?.chaves[0]]?.horarios); };
+window.nvHoraData = (i, n) => { const L = nvHorasData(i); if (L.length < 2) return window.showToast('A data precisa de pelo menos um horário. Para fechar o dia, use Editar.', true); nvGravaHoras(i, L.filter((_, k) => k !== n)); };
+window.nvHoraMaisData = (i, b) => nvCampoHora(b, h => h ? nvGravaHoras(i, [...nvHorasData(i), h]) : window.renderizarExcecoesAgendaLista());
 window.nvPausarData = async function(i) {
     const g = (window.__gruposExcecao || [])[i]; if (!g) return; const D = window.cacheExcecoesAgenda || {}, p = !g.chaves.every(k => D[k]?.pausada), m = {};
     g.chaves.forEach(k => { m[k] = { ...D[k], pausada: p }; });
@@ -22990,11 +23040,11 @@ window.nvPausarData = async function(i) {
                     const R = g.chaves.map(k => D[k] || {}), x = R[0], p = R.every(y => y.pausada), T = R.map(rdHorasTexto), ig = T.every(y => y === T[0]), dt = o => isoParaBREst(o), nD = Math.round((new Date(`${g.fim}T12:00`) - new Date(`${g.ini}T12:00`)) / 864e5) + 1;
                     const st = [...c.querySelectorAll('.rd-exc-info .rd-pill')].map(y => y.textContent.replace(/^Em andamento · /, '')).join(' ') || '';
                     const cls = p ? 'n' : c.querySelector('.rd-exc-info .rd-pill')?.className.match(/rd-pill (\w)/)?.[1] || 'n';
-                    const hs = x.indisponivel ? '<span class="nv-chip r">Fechado</span>' : ig ? (T[0] === 'Sem horários' ? '<em>Horário livre</em>' : T[0].split(', ').map(y => `<span class="nv-chip">${nvEsc(y)}</span>`).join('')) : g.chaves.map((k, n) => `<button type="button" class="nv-chip dia" title="Editar este dia" onclick="window.editarExcecaoData('${k}')"><b>${rdDiaCurto(partesExcecao(k).data)}</b> ${nvEsc(T[n])}</button>`).join('');
-                    return `<div class="rd-exc nv-dt-g nv-dt-l"><div data-r="Data"><b>${g.ini === g.fim ? dt(g.ini) : `${dt(g.ini)} a ${dt(g.fim)}`}</b><small>${nD > 1 ? `${nD} dias` : NV_DIAS[new Date(`${g.ini}T12:00`).getDay()]}</small>${x.etiqueta ? `<small>${nvEsc(x.etiqueta)}</small>` : ''}</div><div data-r="Cardápio">${nvTagCard(g.cardapio)}</div><div data-r="Categoria">${Array.isArray(x.categorias) && x.categorias.length ? x.categorias.map(y => nvEsc(baseNomeCategoria(y))).join(', ') : 'Todas'}</div><div data-r="Horários" class="nv-dt-h">${hs}</div><div data-r="Mensagem">${nvEsc(x.mensagem || '—')}</div><div data-r="Status"><span class="rd-pill ${cls}">${p ? 'Pausada' : nvEsc(st)}</span></div>
+                    const hs = x.indisponivel ? '<span class="nv-chip r">Fechado</span>' : ig ? (T[0] === 'Sem horários' ? '<em>Horário livre</em>' : nvLerH(x.horarios).map((y, n) => `<span class="nv-chip">${nvEsc(rdHorasTexto({ horarios: y }))}${id === 'lista-excecoes-container' ? `<button type="button" title="Tirar" aria-label="Tirar ${nvEsc(rdHorasTexto({ horarios: y }))}" onclick="window.nvHoraData(${i}, ${n})">${nvIc('xmark')}</button>` : ''}</span>`).join('')) + (id === 'lista-excecoes-container' ? `<button type="button" class="nv-chip-mais" title="Incluir horário" aria-label="Incluir horário" onclick="window.nvHoraMaisData(${i}, this)">${nvIc('plus')}</button>` : '') : g.chaves.map((k, n) => `<button type="button" class="nv-chip dia" title="Editar este dia" onclick="window.editarExcecaoData('${k}')"><b>${rdDiaCurto(partesExcecao(k).data)}</b> ${nvEsc(T[n])}</button>`).join('');
+                    return `<div class="rd-exc nv-dt-g nv-dt-l"><div data-r="Data"><b>${g.ini === g.fim ? dt(g.ini) : `${dt(g.ini)} a ${dt(g.fim)}`}</b><small>${nD > 1 ? `${nD} dias` : NV_DIAS[new Date(`${g.ini}T12:00`).getDay()]}</small>${x.etiqueta ? `<small>${nvEsc(x.etiqueta)}</small>` : ''}</div><div data-r="Cardápio">${nvEsc(rdNomeCardCurto((window.__cardapios || []).find(c => c.id === (g.cardapio || 'padrao')) || { nome: 'Padrão' }))}</div><div data-r="Categoria">${Array.isArray(x.categorias) && x.categorias.length ? x.categorias.map(y => nvEsc(baseNomeCategoria(y))).join(', ') : 'Todas'}</div><div data-r="Horários" class="nv-dt-h">${hs}</div><div data-r="Mensagem" class="${x.mensagem ? '' : 'vz'}">${nvEsc(x.mensagem || '—')}</div><div data-r="Status"><span class="rd-pill ${cls}">${p ? 'Pausada' : nvEsc(st)}</span></div>
                         <div class="rd-acts">${ig ? `<button type="button" class="rd-ib ed" title="Editar" aria-label="Editar" onclick="window.editarGrupoExcecao(${i})">${nvIc('pen')}</button><button type="button" class="rd-ib cp" title="Duplicar" aria-label="Duplicar" onclick="window.copiarGrupoExcecao(${i})">${nvIc('copy')}</button>` : ''}<button type="button" class="rd-ib ${p ? 'ocu' : 'vis'}" title="${p ? 'Voltar a valer' : 'Pausar'}" aria-label="${p ? 'Voltar a valer' : 'Pausar'}" onclick="window.nvPausarData(${i})">${nvIc(p ? 'eye-slash' : 'eye')}</button><button type="button" class="rd-ib del" title="Excluir" aria-label="Excluir" onclick="window.deletarGrupoExcecao(${i})">${nvIc('trash')}</button></div></div>`;
                 }).join('');
-                box.innerHTML = `${h}<div class="nv-th nv-dt-g"><span>Data</span><span>Cardápio</span><span>Categoria</span><span>Horários</span><span>Mensagem</span><span>Status</span><span>Ações</span></div>${linhas}`;
+                box.innerHTML = `${h}<div class="nv-th nv-dt-g" ${id === 'lista-excecoes-passadas' ? 'hidden' : ''}><span>Data</span><span>Cardápio</span><span>Categoria</span><span>Horários</span><span>Mensagem</span><span>Status</span><span>Ações</span></div>${linhas}`;
             });
         } catch (e) { console.warn('Datas específicas:', e); }
         return r;
@@ -23027,12 +23077,29 @@ window.nvFinal = () => { try { window.renderCatsTable(); window.rdRenderCardapio
         const m = M(); if (!m) return;
         m.querySelectorAll(SEC).forEach(s => {
             const c = cabSec(s); if (!c) return; if (s.id === 'secao-carrossel') { c.style.display = 'flex'; }
-            c.classList.add('nv-ed-cab'); c.setAttribute('role', 'button'); c.tabIndex = 0;
+            c.classList.add('nv-ed-cab'); c.setAttribute('role', 'button'); const rt = s.querySelectorAll('label'); rt.forEach(l => { if (/\(\d+\)\s*$/.test(l.textContent) && !l.children.length) l.textContent = l.textContent.replace(/\s*\(\d+\)\s*$/, ''); }); c.tabIndex = 0;
             const on = abertas.has(chave(s)); s.classList.toggle('nv-fech', !on); c.setAttribute('aria-expanded', on);
+        });
+        m.querySelectorAll('.site-itens[data-lista]').forEach(li => {
+            const sc = li.closest('.secao-aba'), b = sc?.querySelector('.secao-aba-cabecalho .btn[onclick*="adicionarItemSite"]');
+            if (b && !li.nextElementSibling?.classList.contains('nv-inc')) { const n = document.createElement('button'); n.type = 'button'; n.className = 'nv-tracejado nv-inc'; n.innerHTML = `${nvIc('plus')} Incluir`; n.setAttribute('onclick', b.getAttribute('onclick')); li.after(n); b.remove(); }
+            const L = [...li.querySelectorAll(':scope > .site-item')];
+            L.forEach((it, k) => { const bx = it.querySelector('.site-item-botoes'); if (!bx || bx.querySelector('.nv-mv')) return; const mv = (d, ic, t, off) => `<button type="button" class="rd-ib nv-mv" title="${t}" aria-label="${t}" ${off ? 'disabled' : ''} onclick="event.stopPropagation(); window.moverItemSite('${li.dataset.site}','${li.dataset.lista}',${k},${d})">${nvIc(ic)}</button>`; bx.insertAdjacentHTML('afterbegin', mv(-1, 'chevron-up', 'Subir', !k) + mv(1, 'chevron-down', 'Descer', k === L.length - 1)); const del = bx.querySelector('.del'), cp = it.querySelector('.site-item-corpo'); if (del && cp) { del.className = 'nv-ed-del'; del.innerHTML = `${nvIc('trash')} Apagar`; cp.append(del); } });
+        });
+        // "Topo" e as cores do topo aparecem como uma seção só
+        m.querySelectorAll('.tema-bloco').forEach(b => {
+            const nm = x => { const c = cabSec(x); return (c?.querySelector('h2') || c)?.textContent.trim().replace(/^Imagens do carrossel$/, 'Carrossel de fotos') || ''; };
+            const S = [...b.querySelectorAll('.secao-aba')], C = [...b.querySelectorAll(':scope > .tema-secao')], F = b.querySelector(':scope > .rd-fundo'); let o = 1;
+            const car = b.querySelector('#secao-carrossel h2'); if (car) car.textContent = 'Carrossel de fotos';
+            C.forEach(c => { c.classList.remove('nv-cont'); });
+            const junta = (a, c) => { c.classList.add('nv-cont'); c.classList.toggle('nv-fech', a.classList.contains('nv-fech')); a.classList.toggle('nv-pai', !a.classList.contains('nv-fech')); c.style.order = a.style.order; };
+            S.forEach(a => { a.style.order = o++; const c = C.find(x => nm(x) === nm(a)); if (c) junta(a, c); });
+            C.forEach(c => { if (!c.classList.contains('nv-cont')) c.style.order = o++; });
+            if (F) { F.style.order = o++; const c = C.find(x => nm(x) === 'Tela'), t = cabSec(F); if (t && t.textContent !== 'Tela') t.textContent = 'Tela'; if (c) { if (c.querySelector('.tema-item-caixa')) { c.style.order = F.style.order; junta(F, c); } else c.style.display = 'none'; } }
         });
         m.querySelectorAll('.site-item.rd-si').forEach(it => { const cab = it.querySelector(':scope > .rd-si-cab'); if (cab && !cab.dataset.nv) { cab.dataset.nv = 1; cab.classList.add('nv-ed-it'); } const k = `it|${it.closest('.tema-bloco')?.dataset.bloco}|${[...it.parentElement.children].indexOf(it)}|${it.parentElement.id || ''}`; it.dataset.nvk = k; it.classList.toggle('nv-fech', !abertas.has(k)); });
     }
-    function abrirPrimeira() { const b = [...M().querySelectorAll('.tema-bloco')].find(x => x.style.display !== 'none'); const s = b && [...b.querySelectorAll(SEC)][0]; if (s && ![...b.querySelectorAll(SEC)].some(x => abertas.has(chave(x)))) abertas.add(chave(s)); pintar(); }
+    function abrirPrimeira() { const b = [...M().querySelectorAll('.tema-bloco')].find(x => x.style.display !== 'none'); const s = b && [...b.querySelectorAll('.secao-aba')].concat([...b.querySelectorAll(SEC)])[0]; if (s && ![...b.querySelectorAll(SEC)].some(x => abertas.has(chave(x)))) abertas.add(chave(s)); pintar(); }
     window.abrirEditorTema = function(id) {
         abertas = new Set(); const r = abrir.apply(this, arguments), m = M(); if (!m || m.querySelector('.nv-ed-top')) return r;
         const h = m.querySelector('.modal-header'), h3 = h.querySelector('h3'), x = h.querySelector('.close-modal'), campos = m.querySelector('.tema-editor-campos'), ac = m.querySelector('.tema-editor-acoes'), ap = m.querySelector('.previa-aparelho'), nome = document.getElementById('tema-nome');
@@ -23051,10 +23118,10 @@ window.nvFinal = () => { try { window.renderCatsTable(); window.rdRenderCardapio
         const temaBox = document.createElement('div'); temaBox.className = 'nv-ed-tema'; temaBox.append(nomeBox); if (ag) temaBox.append(ag); cab.after(temaBox);
         if (partes && !partes.querySelector('[data-bloco-btn="cardapio:menu"]') && m.querySelector('[data-bloco="cardapio:menu"]')) partes.querySelector('[data-bloco-btn="cardapio:cardapio"]')?.insertAdjacentHTML('afterend', `<button type="button" class="rd-tema-parte" data-bloco-btn="cardapio:menu" onclick="window.trocarBlocoTema('menu','cardapio')">Menu</button>`);
         m.querySelectorAll('.rd-tema-sub').forEach(e => e.remove());
-        m.querySelectorAll('.tema-bloco').forEach(b => { const T = [...b.querySelectorAll('.secao-aba .secao-aba-cabecalho h2, .rd-fundo > .rd-tema-rot')].map(e => e.textContent.trim()); b.querySelectorAll(':scope > .tema-secao > .tema-secao-titulo').forEach(e => { if (T.includes(e.textContent.trim())) e.textContent += ' · cores e imagens'; }); });
+        m.querySelectorAll('.tema-bloco').forEach(b => { const T = [...b.querySelectorAll('.secao-aba .secao-aba-cabecalho h2, .rd-fundo > .rd-tema-rot')].map(e => e.textContent.trim()); b.querySelectorAll(':scope > .tema-secao > .tema-secao-titulo').forEach(e => {  }); });
         const PN = { 'inicio:pagina': 'Página', 'inicio:menu': 'Menu', 'cardapio:menu': 'Menu' };
         partes?.querySelectorAll('.rd-tema-parte').forEach(b => { const k = b.dataset.blocoBtn; if (/^Página inicial$|^Cardápio$/.test(b.textContent.trim())) b.textContent = 'Página'; else b.textContent = PN[k] || b.textContent.trim().replace('Menu lateral', 'Menu').replace('Janela do resumo', 'Resumo').replace('Informações do pedido', 'Dados'); });
-        const pg = (v, ir) => { m.dataset.pg = v; cab.querySelectorAll('[data-pg]').forEach(b => b.classList.toggle('on', b.dataset.pg === v)); partes?.querySelectorAll('.rd-tema-parte').forEach(b => { b.style.display = v !== 'tema' && b.dataset.blocoBtn.startsWith(v + ':') ? '' : 'none'; }); if (partes) partes.style.display = v === 'tema' ? 'none' : ''; temaBox.style.display = v === 'tema' ? '' : 'none'; blocos.style.display = v === 'tema' ? 'none' : ''; if (ir && v !== 'tema') partes?.querySelector(`.rd-tema-parte[data-bloco-btn^="${v}:"]`)?.click(); setTimeout(abrirPrimeira, 0); };
+        const pg = (v, ir) => { m.dataset.pg = v; const ec = cab.querySelector('#tema-escopo-caixa'); if (ec) ec.classList.toggle('nv-oc', v !== 'cardapio'); cab.querySelectorAll('[data-pg]').forEach(b => b.classList.toggle('on', b.dataset.pg === v)); partes?.querySelectorAll('.rd-tema-parte').forEach(b => { b.style.display = v !== 'tema' && b.dataset.blocoBtn.startsWith(v + ':') ? '' : 'none'; }); if (partes) partes.style.display = v === 'tema' ? 'none' : ''; temaBox.style.display = v === 'tema' ? '' : 'none'; blocos.style.display = v === 'tema' ? 'none' : ''; if (ir && v !== 'tema') partes?.querySelector(`.rd-tema-parte[data-bloco-btn^="${v}:"]`)?.click(); setTimeout(abrirPrimeira, 0); };
         cab.addEventListener('click', e => { const b = e.target.closest('button[data-pg]'); if (b) pg(b.dataset.pg, true); else if (e.target.closest('.rd-tema-parte')) setTimeout(abrirPrimeira, 0); });
         // busca em todas as partes
         const inp = cab.querySelector('input'), res = cab.querySelector('.nv-ed-res');
@@ -23067,12 +23134,51 @@ window.nvFinal = () => { try { window.renderCatsTable(); window.rdRenderCardapio
         const clica = e => {
             const c = e.target.closest('.nv-ed-cab'), i = e.target.closest('.nv-ed-it');
             if (c && !e.target.closest('button, input, select, a')) { const k = chave(c.closest('.rd-fundo, .tema-secao, .secao-aba')); abertas.has(k) ? abertas.delete(k) : abertas.add(k); pintar(); }
+            else if (e.target.closest('.tema-cor-campo') && !e.target.closest('button, input, select, a')) e.target.closest('.tema-cor-campo').querySelector('.tema-cor-visual')?.click();
             else if (i && !e.target.closest('button, input, select, a')) { const k = i.parentElement.dataset.nvk; abertas.has(k) ? abertas.delete(k) : abertas.add(k); pintar(); }
         };
         campos.addEventListener('click', clica); campos.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.matches('.nv-ed-cab')) clica(e); });
+        // escolha do cardápio, logo abaixo das partes
+        const esc = m.querySelector('#tema-escopo-caixa'); if (esc) { cab.append(esc); esc.querySelector('label').textContent = 'As cores e imagens valem para'; esc.querySelector('small')?.remove(); const o = esc.querySelector('option[value="padrao"]'); if (o) o.textContent = 'Todos os cardápios'; }
+        // Desfazer
+        const dz = document.createElement('button'); dz.type = 'button'; dz.className = 'nv-ed-dz'; dz.title = 'Desfazer'; dz.setAttribute('aria-label', 'Desfazer'); dz.innerHTML = nvIc('undo'); dz.disabled = true; dz.onclick = nvTemaDesfaz; ac.before(dz);
+        nvTemaHist = { L: [], at: null, ini: Date.now(), dz };
         obs?.disconnect(); obs = new MutationObserver(() => { obs.takeRecords(); clearTimeout(window.__nvEdT); window.__nvEdT = setTimeout(pintar, 30); }); obs.observe(blocos, { childList: true, subtree: true });
-        pg(window.__temaEdicao?.pagina === 'cardapio' ? 'cardapio' : id ? 'inicio' : 'tema', false); modo('dividido');
+        pg(window.__temaEdicao?.pagina === 'cardapio' ? 'cardapio' : id ? 'inicio' : 'tema', false); modo('dividido'); window.nvLigaPrevia();
         return r;
+    };
+    let nvTemaHist = null;
+    const foto = () => { const ed = window.__temaEdicao; if (!ed) return null; const d = { cores: ed.cores, imgs: ed.imgs, arquivos: ed.arquivos, porCardapio: ed.porCardapio, fundos: ed.fundos, site: window.__siteEd, escopo: ed.escopo }; return { d: structuredClone(d), k: JSON.stringify(d, (_, v) => v instanceof Blob ? `${v.name}|${v.size}|${v.lastModified}` : v) }; };
+    const envia = window.enviarTemaAoVivo;
+    window.enviarTemaAoVivo = function() {
+        const r = envia.apply(this, arguments), h = nvTemaHist; if (!h || h.parado || !M()?.classList.contains('show')) return r;
+        try { const f = foto(); if (!h.at || Date.now() - h.ini < 1500 || h.at.d.escopo !== f.d.escopo) { if (h.at && h.at.d.escopo !== f.d.escopo) h.L = []; h.at = f; } else if (f.k !== h.at.k) { h.L.push(h.at); if (h.L.length > 40) h.L.shift(); h.at = f; } h.dz.disabled = !h.L.length; } catch (e) { console.warn(e); }
+        return r;
+    };
+    function nvTemaDesfaz() {
+        const h = nvTemaHist, v = h?.L.pop(), ed = window.__temaEdicao; if (!v || !ed) return;
+        h.parado = true; const d = structuredClone(v.d), box = document.getElementById('tema-blocos'), rol = M().querySelector('.tema-editor-campos').scrollTop, car = document.getElementById('secao-carrossel'), casa = document.getElementById('casa-carrossel'); if (car && casa) casa.append(car);
+        box.innerHTML = ''; Object.assign(ed, { cores: d.cores, imgs: d.imgs, arquivos: d.arquivos, porCardapio: d.porCardapio, fundos: d.fundos }); window.__siteEd.inicio = d.site.inicio; window.__siteEd.cardapio = d.site.cardapio;
+        if (!ed.escopo || ed.escopo === 'padrao') ed.conteudoPadraoCardapio = d.site.cardapio; else if (ed.porCardapio[ed.escopo]) ed.porCardapio[ed.escopo].conteudo = d.site.cardapio;
+        box.innerHTML = ed.__renderBlocos(); renderEditorSite('inicio'); renderEditorSite('cardapio'); CHAVES_IMG_TEMA.forEach(mostrarPreviaImgTema);
+        const hd = document.getElementById('bloco-carrossel-holder'); if (hd && car) hd.append(car);
+        try { window.__rdMontarFundoTema?.(); } catch (e) {} M().querySelectorAll('.rd-tema-sub').forEach(e => e.remove());
+        window.trocarBlocoTema(ed.bloco, ed.pagina); pintar(); M().querySelector('.tema-editor-campos').scrollTop = rol;
+        setTimeout(() => { envia(); h.at = foto(); h.parado = false; h.dz.disabled = !h.L.length; }, 450);
+    }
+    // Tocar numa parte da prévia abre a edição dela
+    window.nvLigaPrevia = function() {
+        const f = document.getElementById('tema-previa-viva'); if (!f || f.dataset.nvl) return; f.dataset.nvl = 1;
+        const liga = () => { const d = f.contentDocument; if (!d || d.__nv) return; d.__nv = 1; d.addEventListener('click', e => {
+            const ed = window.__temaEdicao; if (!ed || !M()?.classList.contains('nv-ed')) return; const pg = ed.pagina || 'inicio'; let melhor = null, prof = -1;
+            const niv = n => { let k = 0; while (n) { k++; n = n.parentElement; } return k; };
+            [...ELEMENTOS_TEMA, ...CAMPOS_IMG_TEMA].forEach(x => { if (!M().querySelector(`[data-bloco^="${pg}:"] [data-campo="${x[0]}"], [data-bloco^="${pg}:"] [data-campo-img="${x[0]}"]`)) return; let a = null; try { a = x[7] && x[7] !== 'body' && e.target.closest(x[7]); } catch (z) {} if (a && niv(a) > prof) { prof = niv(a); melhor = x[0]; } });
+            if (!melhor) return; e.preventDefault(); e.stopPropagation();
+            const alvo = M().querySelector(`[data-bloco^="${pg}:"] [data-campo="${melhor}"], [data-bloco^="${pg}:"] [data-campo-img="${melhor}"]`), b = alvo.closest('.tema-bloco').dataset.bloco.split(':')[1]; if (b !== ed.bloco) window.trocarBlocoTema(b, pg);
+            const s = alvo.closest(SEC); abertas.add(chave(s)); const p = s.classList.contains('nv-cont') && [...s.parentElement.querySelectorAll('.secao-aba, .rd-fundo')].find(x => x.style.order === s.style.order); if (p) abertas.add(chave(p)); pintar();
+            setTimeout(() => { alvo.scrollIntoView({ block: 'center' }); alvo.classList.add('nv-ed-acha'); setTimeout(() => alvo.classList.remove('nv-ed-acha'), 1600); }, 60);
+        }, true); };
+        f.addEventListener('load', liga); liga();
     };
     // Menu lateral: cada página mostra o seu
     const trocar = window.trocarBlocoTema;
@@ -23085,3 +23191,492 @@ window.nvFinal = () => { try { window.renderCatsTable(); window.rdRenderCardapio
     };
 })();
 (function() { const t = window.trocarSubAbaGastos; window.trocarSubAbaGastos = function() { const r = t.apply(this, arguments); try { window.atualizarDisplayDataGastos(); } catch (e) {} return r; }; })();
+// =====================================================================
+// CORREÇÕES 30/12 (tarde)
+// =====================================================================
+// Quantidade: a caixa que está sendo digitada nunca é recriada no meio da digitação.
+(function() {
+    const soNum = i => { const v = i.value.replace(/\D+/g, '').replace(/^0+(?=\d)/, '').slice(0, 5); if (v !== i.value) i.value = v; };
+    document.addEventListener('input', e => { if (e.target.matches?.('.orc-qtd-input, [data-q-res]')) soNum(e.target); }, true);
+    // Ao entrar no campo, o número fica marcado: digitar substitui.
+    document.addEventListener('focusin', e => { const i = e.target; if (i.matches?.('.orc-qtd-input, [data-q-res], .quantidade-input')) { const v0 = i.value; try { i.select(); } catch (x) {} setTimeout(() => { if (document.activeElement === i && i.value === v0) try { i.select(); } catch (x) {} }, 0); } });
+    document.addEventListener('focusout', e => { const i = e.target; if (i.matches?.('.orc-qtd-input') && !i.value) i.value = '0'; });
+    const calc = window.calcOrcamentoTotal;
+    window.calcOrcamentoTotal = function() {
+        const a = document.activeElement, id = a?.dataset?.qRes, val = a?.value, pos = id ? a.selectionStart : 0;
+        if (id && val === '') return;
+        const r = calc.apply(this, arguments);
+        if (id) { const n = document.querySelector(`#popup-resumo-itens-orc [data-q-res="${CSS.escape(id)}"]`); if (n) { n.focus({ preventScroll: true }); setTimeout(() => { try { n.setSelectionRange(pos, pos); } catch (x) {} }, 0); } }
+        return r;
+    };
+    const dig = window.inputQtdOrcamento;
+    window.inputQtdOrcamento = function(i, id) {
+        soNum(i);
+        if (i.dataset.qRes && i.value === '') { i.onblur = () => { if (i.value === '') { i.value = '0'; dig.call(window, i, id); } }; return; }
+        const r = dig.apply(this, arguments);
+        const m = i.dataset.qRes && document.querySelector(`.orc-qtd-input[data-item-id="${CSS.escape(id)}"]`); if (m) m.value = i.value || 0; // o resumo e a lista andam juntos
+        return r;
+    };
+    // Se os dados mudarem durante a digitação, a lista espera o campo ser solto para se refazer.
+    const ren = window.renderOrcamentoMenu; let espera = false;
+    window.renderOrcamentoMenu = function() {
+        const a = document.activeElement;
+        if (a?.matches?.('.orc-qtd-input')) {
+            if (!espera) { espera = true; a.addEventListener('blur', () => setTimeout(() => { espera = false; window.renderOrcamentoMenu(); }, 250), { once: true }); }
+            return;
+        }
+        return ren.apply(this, arguments);
+    };
+})();
+// Janela do item no orçamento: a mesma do site de clientes, e só para item com foto.
+window.rdFotoOrc = async function(id) {
+    const p = allProducts.find(x => x.id === id); if (!p) return;
+    let imgs = []; try { imgs = await window.buscarFotosProduto(id) || []; } catch (e) {}
+    if (!imgs.length) { document.querySelectorAll(`[data-orc-mini="${CSS.escape(id)}"]`).forEach(e => { e.classList.add('sem-foto'); e.closest('.rd-orc-item')?.classList.remove('tem-foto'); }); return; }
+    let m = document.getElementById('rd-modal-foto-orc');
+    if (!m) { m = document.createElement('div'); m.id = 'rd-modal-foto-orc'; m.className = 'modal'; m.addEventListener('click', e => { if (e.target === m) window.closeModal('rd-modal-foto-orc'); }); document.body.appendChild(m); }
+    const desc = String(p.descricaoItem || p.descricaoPopup || '').trim(); let k = 0;
+    m.innerHTML = `<div class="modal-content nv-item-cli"><button type="button" class="nv-item-x" aria-label="Fechar" onclick="window.closeModal('rd-modal-foto-orc')">${nvIc('xmark')}</button>
+        <div class="nv-item-b"><div class="nv-item-car"><button type="button" class="ant" aria-label="Foto anterior">‹</button><img alt="${nvEsc((p.nome || '').trim())}"><button type="button" class="prox" aria-label="Próxima foto">›</button><span></span></div>
+        <h3>${window.formatText((p.nome || '').trim())}</h3>${desc ? `<p>${window.formatText(desc)}</p>` : ''}</div></div>`;
+    const car = m.querySelector('.nv-item-car'), ver = () => { car.querySelector('img').src = imgs[k]; car.querySelector('span').textContent = `${k + 1}/${imgs.length}`; };
+    car.classList.toggle('uma', imgs.length < 2);
+    car.querySelector('.ant').onclick = () => { k = (k + imgs.length - 1) % imgs.length; ver(); };
+    car.querySelector('.prox').onclick = () => { k = (k + 1) % imgs.length; ver(); };
+    ver(); window.openModal('rd-modal-foto-orc');
+};
+// Barra de seleção dos pedidos: três botões no meio e "Limpar seleção" à direita.
+(function() {
+    const g = document.querySelector('#bulk-actions-bar-pedidos .bulk-actions-btns'); if (!g || g.querySelector('.nv-bb')) return;
+    const d = document.createElement('div'); d.className = 'nv-bb';
+    [...g.children].slice(0, 3).forEach(b => { b.removeAttribute('style'); d.appendChild(b); }); g.prepend(d);
+    const l = g.querySelector('.btn-danger'); if (l) l.innerHTML = `${nvIc('xmark')}<span>Limpar seleção</span>`;
+})();
+// Lançamento manual, com medida (nenhuma, tamanho ou mínimo).
+window.abrirOutroItemOrcamento = function() {
+    let m = document.getElementById('modal-outro-item-orc');
+    if (!m) { m = document.createElement('div'); m.id = 'modal-outro-item-orc'; m.className = 'modal'; m.onclick = e => { if (e.target === m) window.closeModal('modal-outro-item-orc'); }; document.body.appendChild(m); }
+    m.innerHTML = `<div class="nv-jan" style="--w:440px" role="dialog" aria-label="Lançamento manual">
+        <div class="nv-jan-h"><h3>Lançamento manual</h3><button type="button" class="nv-jan-x" aria-label="Fechar" onclick="window.closeModal('modal-outro-item-orc')">${nvIc('xmark')}</button></div>
+        <div class="nv-jan-b nv-largo">
+            <div class="nv-c"><label for="outro-orc-nome">Item</label><input type="text" id="outro-orc-nome" placeholder="Ex.: Bolo personalizado de aniversário"></div>
+            <div class="nv-c"><label>Medida</label><div class="nv-med" role="radiogroup" id="outro-orc-med">${['Nenhuma', 'Tamanho', 'Mínimo'].map(x => `<button type="button" role="radio" data-m="${x}" onclick="window.nvMedida('${x}')">${x}</button>`).join('')}</div></div>
+            <div class="nv-c" id="outro-orc-mv-c"><label for="outro-orc-mv"></label><input type="text" id="outro-orc-mv"></div>
+            <div class="nv-dupla"><div class="nv-c"><label for="outro-orc-preco">Valor unitário (R$)</label><input type="text" id="outro-orc-preco" inputmode="decimal" placeholder="Ex.: 150,00"></div><div class="nv-c nv-120"><label for="outro-orc-qtd">Quantidade</label><input type="number" id="outro-orc-qtd" min="1" value="1"></div></div>
+        </div>
+        <div class="nv-jan-r"><button type="button" class="nv-b2" onclick="window.closeModal('modal-outro-item-orc')">Cancelar</button><button type="button" class="nv-b1" onclick="window.salvarOutroItemOrcamento()">Adicionar</button></div></div>`;
+    window.nvMedida('Nenhuma'); window.openModal('modal-outro-item-orc');
+    setTimeout(() => document.getElementById('outro-orc-nome')?.focus(), 200);
+};
+window.nvMedida = function(x) {
+    document.querySelectorAll('#outro-orc-med button').forEach(b => { const on = b.dataset.m === x; b.classList.toggle('on', on); b.setAttribute('aria-checked', on); });
+    const c = document.getElementById('outro-orc-mv-c'), i = document.getElementById('outro-orc-mv'); c.hidden = x === 'Nenhuma';
+    c.querySelector('label').textContent = x === 'Mínimo' ? 'Pedido mínimo (unidades)' : 'Tamanho'; i.placeholder = x === 'Mínimo' ? 'Ex.: 25' : 'Ex.: P (1,5 kg)'; i.inputMode = x === 'Mínimo' ? 'numeric' : 'text'; i.value = '';
+};
+(function() {
+    const salvar = window.salvarOutroItemOrcamento;
+    window.salvarOutroItemOrcamento = function() {
+        const med = document.querySelector('#outro-orc-med .on')?.dataset.m, mv = String(document.getElementById('outro-orc-mv')?.value || '').trim(), n = document.getElementById('outro-orc-nome'), q = document.getElementById('outro-orc-qtd');
+        const nome = String(n?.value || '').trim();
+        if (nome && med === 'Mínimo' && mv) { const min = parseInt(mv) || 0; if ((parseInt(q.value) || 0) < min) return window.showToast(`O pedido mínimo é de ${min} unidades.`, true); }
+        if (nome && med === 'Tamanho') { if (!mv) return window.showToast('Informe o tamanho.', true); n.value = `${nome} | ${mv}`; }
+        const r = salvar.apply(this, arguments); if (n && med === 'Tamanho' && n.isConnected) n.value = nome; return r;
+    };
+})();
+// Calendário de um dia só, igual ao desenho (o campo de data continua o mesmo por baixo).
+window.nvCalendario = function(inp) {
+    if (inp.__nvCal) return; inp.__nvCal = 1;
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'nv-cal-b'; b.setAttribute('aria-haspopup', 'dialog'); inp.hidden = true; inp.after(b);
+    const iso = (a, m, d) => `${a}-${String(m + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`; let pop = null, ano, mes;
+    const pintar = () => { const v = inp.value; b.innerHTML = `${nvIc('calendar')}<span class="${v ? '' : 'vz'}">${v ? v.split('-').reverse().join('/') : 'dd/mm/aaaa'}</span>`; };
+    const fechar = () => { pop?.remove(); pop = null; b.setAttribute('aria-expanded', 'false'); document.removeEventListener('mousedown', fora, true); document.removeEventListener('keydown', esc, true); };
+    const fora = e => { if (!pop?.contains(e.target) && !b.contains(e.target)) fechar(); }, esc = e => { if (e.key === 'Escape') { e.stopPropagation(); fechar(); b.focus(); } };
+    const desenhar = () => {
+        const h = new Date(), hj = iso(h.getFullYear(), h.getMonth(), h.getDate()), n = new Date(ano, mes + 1, 0).getDate(), ini = new Date(ano, mes, 1).getDay(), min = inp.min || (inp.dataset.nvCal ? '' : hj), max = inp.max || (inp.dataset.nvCal === 'ate-hoje' ? hj : '');
+        pop.innerHTML = `<div class="nv-cal-t"><button type="button" data-k="-1" aria-label="Mês anterior">${nvIc('chevron-left')}</button><b>${new Date(ano, mes, 1).toLocaleDateString('pt-BR', { month: 'long' }).replace(/^./, c => c.toUpperCase())} ${ano}</b><button type="button" data-k="1" aria-label="Próximo mês">${nvIc('chevron-right')}</button></div>
+            <div class="nv-cal-g">${'DSTQQSS'.split('').map(x => `<span>${x}</span>`).join('')}${'<i></i>'.repeat(ini)}${Array.from({ length: n }, (_, i) => { const d = iso(ano, mes, i + 1); return `<button type="button" data-d="${d}" class="${d === inp.value ? 'sel' : ''} ${d === hj ? 'hj' : ''}" ${(min && d < min) || (max && d > max) ? 'disabled' : ''}>${i + 1}</button>`; }).join('')}</div>`;
+    };
+    b.onclick = () => {
+        if (inp.disabled || inp.readOnly) return;
+        if (pop) return fechar();
+        const v = inp.value ? new Date(inp.value + 'T12:00') : new Date(); ano = v.getFullYear(); mes = v.getMonth();
+        pop = document.createElement('div'); pop.className = 'nv-cal'; pop.setAttribute('role', 'dialog'); pop.setAttribute('aria-label', 'Escolher data'); document.body.appendChild(pop); desenhar();
+        const r = b.getBoundingClientRect(); pop.style.left = `${Math.max(8, Math.min(r.left, innerWidth - 308))}px`; pop.style.top = `${r.bottom + pop.offsetHeight + 6 > innerHeight ? Math.max(8, r.top - pop.offsetHeight - 6) : r.bottom + 6}px`;
+        pop.onclick = e => { const k = e.target.closest('[data-k]'), d = e.target.closest('[data-d]'); if (k) { const x = new Date(ano, mes + Number(k.dataset.k), 1); ano = x.getFullYear(); mes = x.getMonth(); desenhar(); } else if (d && !d.disabled) { inp.value = d.dataset.d; ['input', 'change'].forEach(t => inp.dispatchEvent(new Event(t, { bubbles: true }))); fechar(); b.focus(); } };
+        b.setAttribute('aria-expanded', 'true'); document.addEventListener('mousedown', fora, true); document.addEventListener('keydown', esc, true);
+    };
+    const pd = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value'); // preencher por código também atualiza o botão
+    Object.defineProperty(inp, 'value', { configurable: true, get() { return pd.get.call(this); }, set(v) { pd.set.call(this, v); pintar(); } });
+    inp.addEventListener('change', pintar); inp.form?.addEventListener('reset', () => setTimeout(pintar)); pintar();
+};
+document.querySelectorAll('input[data-nv-cal]').forEach(window.nvCalendario);
+window.nvSelN = () => { const n = window.ticketsSelecionados?.size || 0; document.querySelectorAll('.nv-sel-n').forEach(e => { e.textContent = `${n} ${n === 1 ? 'pedido selecionado' : 'pedidos selecionados'}`; }); };
+function nvDiaHora(p) { const d = parseDataBR(p.Data_Entrega), h = String(p.Horario_Entrega || '').match(/(\d{1,2})[:h](\d{2})?/); return `${d ? `${NV_DIAS[d.getDay()].slice(0, 3)}, ${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}` : 'Sem data'}${h ? ` · ${h[1].padStart(2, '0')}:${h[2] || '00'}` : ''}`; }
+// Pedidos e total por item de um material/item pronto
+window.rdPedidosItemEst = function(id) {
+    const it = window.__estItens.find(x => x.id === id); if (!it) return;
+    const r = window.__estCalc?.porItem?.[id] || {}, f = r.fisico || 0, uso = rdUsoPeriodoEst(it, r), st = f - uso.total, pend = st < -1e-9, peso = it.tipo === 'peso';
+    const q = p => (parseDataBR(p.Data_Entrega)?.getTime() || 0) + (parseHorario(p.Horario_Entrega) || 0) * 60000, peds = [...uso.peds].sort((a, b) => q(a.p) - q(b.p));
+    modalEst('modal-est-pedidos', nvEsc(it.nome), `<div class="nv-tres"><div><span>Em estoque</span><b>${qtdEst(it, f)}</b></div><div><span>Pedidos</span><b>${qtdEst(it, uso.total)}</b>${peso ? `<small>${fmtEst(uso.unidades)} un</small>` : ''}</div><div><span>${pend ? 'Pendente' : 'Disponível'}</span><b class="${pend ? 'neg' : 'pos'}">${qtdEst(it, st)}</b></div></div>
+        ${uso.porItem.length ? `<section class="nv-det"><p><span>Total por item</span></p>${uso.porItem.map(x => `<div class="nv-det-l"><b>${nvEsc(x.nome)}</b><b>${fmtEst(x.un)} un${peso ? ` / ${qtdEst(it, x.uso)}` : ''}</b></div>`).join('')}</section>` : ''}
+        <section class="nv-det"><p><span>Pedidos</span><span>${textoPeriodoEst()}</span></p>${peds.map(x => `<div class="nv-det-l" role="button" tabindex="0" onclick="window.rdVerPedidoCupom('${nvEsc(x.p.ID_do_Pedido)}')"><div><b>${nvEsc(x.p.Nome_Cliente || 'Cliente')}</b><small>${nvDiaHora(x.p)}</small></div><div class="dir"><b>${nvEsc(x.nome)}</b><small>${fmtEst(x.qtd)} un${peso ? ` / ${qtdEst(it, x.uso)}` : ''}</small></div></div>`).join('') || '<small class="nv-det-z">Nenhum pedido neste período.</small>'}</section>`, 480);
+};
+// Histórico do cliente: cada pedido abre ali mesmo, com itens e total. O número abre o pedido.
+function nvLinhasDesc(p) { return rdCupomDescontoPedido(p).split(/(?=<div)/).map(x => x.replace(/<[^>]*>/g, '').split('|').map(y => y.trim())).filter(x => x[0]).map(([a, ...b]) => [a, b.join(' ').replace(/^-\s*R\$:?\s*/, '− R$ ')]); }
+function nvHistCliente(p, st, v, pg, conta) {
+    const id = p.ID_do_Pedido, d = parseDataBR(p.Data_Entrega), h = String(p.Horario_Entrega || ''), ab = window.__nvCliAb === id;
+    const ST = { Entregue: 'ok', Cancelado: 'n', 'Pedidos Orçados': 'az', 'Pedido Recebido': 'am' };
+    const its = (Array.isArray(p.Itens) && p.Itens.length ? p.Itens.map(i => { const q = parseInt(i.qtd ?? i.quantidade) || 0; return [q, i.tamanho && !normEst(i.nome || '').includes(normEst(i.tamanho)) ? `${i.nome} | ${i.tamanho}` : i.nome, Number(i.total) || q * (Number(i.precoUnitario ?? i.preco) || 0)]; }) : linhasDoPedidoEst(p).map(l => [l.qtd, l.nome, 0]));
+    const forma = normalizarFormaPagamentoPedido(p.Forma_de_Pagamento || '').split(' ')[0];
+    return `<div class="nv-hc ${ab ? 'ab' : ''} ${conta ? '' : 'fora'}"><div class="nv-hc-t" role="button" tabindex="0" aria-expanded="${ab}" onclick="window.nvCliAbre(this)" data-id="${nvEsc(id)}">
+        <div class="nv-hc-a"><b role="link" title="Abrir pedido" onclick="event.stopPropagation(); window.rdAbrirPedidoCliente('${nvEsc(id)}')">${nvEsc(id)}</b><span>${nvIc('calendar')}${d ? `${NV_DIAS[d.getDay()]}, ${nvEsc(p.Data_Entrega)}` : 'Sem data'}</span>${h ? `<span>${nvIc('clock')}${nvEsc(h)}</span>` : ''}</div>
+        <div class="nv-hc-b"><div><em class="${ST[st] || 'la'}">${nvEsc(st === 'Pedidos Orçados' ? 'Orçamento' : String(st).replace(/^Pedido /, ''))}</em>${st === 'Pedidos Orçados' || st === 'Cancelado' ? '' : `<em class="${/100/.test(pg) ? 'ok' : /50/.test(pg) ? 'am' : 'vm'}">${nvEsc(pg)}</em>`}${rdPagamentoPedido(p)}</div><b>${rdBRL(v)}</b></div>${nvIc('chevron-down', 'nv-hc-s')}</div>
+        <div class="nv-hc-c"><div>${its.map(([q, n, t]) => `<div class="nv-hc-i"><b>${fmtEst(q)}</b><span>${nvEsc(n)}</span><span>${t ? rdBRL(t) : ''}</span></div>`).join('') || 'Pedido sem itens cadastrados'}</div>
+        <div class="nv-hc-f">${nvLinhasDesc(p).map(([a, b]) => `<div><span>${nvEsc(a === 'Taxa' ? `Taxa (${forma})` : a)}</span><b>${nvEsc(b)}</b></div>`).join('')}<div class="t"><b>Total pedido</b><b>${rdBRL(v)}</b></div></div></div></div>`;
+}
+window.nvCliAbre = function(e) { const c = e.closest('.nv-hc'), a = !c.classList.contains('ab'); document.querySelectorAll('.nv-hc.ab').forEach(x => { x.classList.remove('ab'); x.querySelector('.nv-hc-t').setAttribute('aria-expanded', 'false'); }); if (a) c.classList.add('ab'); e.setAttribute('aria-expanded', a); window.__nvCliAb = a ? e.dataset.id : ''; };
+// Taxa do pagamento, dentro do pedido aberto
+(function() {
+    const tot = document.getElementById('edit-total-pedido'); if (!tot) return;
+    const l = document.createElement('div'); l.id = 'nv-taxa'; tot.closest('.nv-total')?.before(l);
+    const rot = tot.closest('.nv-total')?.querySelector('label'); if (rot) rot.textContent = 'Total pedido'; tot.closest('.nv-total')?.insertAdjacentHTML('beforeend', '<b id="nv-tot-v"></b>'); tot.classList.add('nv-oc');
+    window.nvTaxaPedido = function() {
+        const f = document.getElementById('edit-forma-pedido')?.value || '', p = (window.todosPedidos || []).find(x => x.ID_do_Pedido === document.getElementById('edit-id-pedido')?.value) || {};
+        let t = 0; try { t = calcularTaxaPagamentoPedido({ ...p, Forma_de_Pagamento: f, Modalidade_Credito: '', Total_Final: tot.value }); } catch (e) {}
+        const tv = document.getElementById('nv-tot-v'); if (tv) tv.textContent = rdBRL(converterValorParaNumero(tot.value) || 0);
+        l.innerHTML = t > 0 ? `<span>Taxa (${nvEsc(f.split(' ')[0])})</span><b>− ${rdBRL(t)}</b>` : ''; l.hidden = !(t > 0);
+    };
+    const abrir = window.abrirModalEdicao; window.abrirModalEdicao = function() { const r = abrir.apply(this, arguments); window.nvTaxaPedido(); return r; };
+    document.getElementById('edit-forma-pedido')?.addEventListener('change', () => window.nvTaxaPedido());
+    const pd = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value');
+    Object.defineProperty(tot, 'value', { configurable: true, get() { return pd.get.call(this); }, set(v) { pd.set.call(this, v); window.nvTaxaPedido(); } });
+})();
+// Todos os campos de data usam o mesmo calendário do desenho.
+(function() {
+    const ligar = r => r.querySelectorAll?.('input[type=date]').forEach(i => { if (i.__nvCal) return; if (!i.hasAttribute('data-nv-cal')) i.dataset.nvCal = /^(est-l-data|nv-l-data)$/.test(i.id) ? 'ate-hoje' : 'livre'; if (i.required) { i.required = false; i.dataset.nvObrig = '1'; } window.nvCalendario(i); });
+    document.querySelectorAll('.modal, .modal-direct').forEach(ligar);
+    new MutationObserver(ms => ms.forEach(m => m.addedNodes.forEach(n => { if (n.nodeType === 1 && (n.matches('.modal, .modal-direct') || n.closest('.modal, .modal-direct'))) ligar(n); }))).observe(document.body, { childList: true, subtree: true });
+    document.addEventListener('submit', e => { const v = [...e.target.querySelectorAll('input[data-nv-obrig]')].find(i => !i.value && i.nextElementSibling?.getClientRects().length); if (v) { e.preventDefault(); e.stopImmediatePropagation(); window.showToast('Escolha a data.', true); v.nextElementSibling?.focus(); } }, true);
+})();
+
+// Orçamentos no celular: rótulo em cima de cada valor, como no desenho
+(function() {
+    const b = document.getElementById('orc-menu-container'); if (!b) return;
+    const f = () => b.querySelectorAll('.rd-orc-lin:not([data-nvr])').forEach(l => { l.dataset.nvr = 1; const t = l.querySelector('.rd-orc-mcab span')?.textContent || ''; l.querySelectorAll('.rd-orc-sec').forEach(x => { x.dataset.r = /^m[ií]n/i.test(t) ? 'Mínimo' : t.trim() ? 'Tamanho' : ''; }); l.querySelectorAll('.rd-orc-unid').forEach(x => { x.dataset.r = 'Unidade'; }); });
+    new MutationObserver(f).observe(b, { childList: true, subtree: true }); f();
+})();
+
+// Clientes no tablet: telefone embaixo do nome
+(function() { const a = document.getElementById('t-clientes'); if (!a) return; const f = () => a.querySelectorAll('.rd-cli-row:not(.rd-cli-h) > .rd-cli-nome:not([data-tel])').forEach(n => { n.dataset.tel = n.parentElement.querySelector('.rd-cli-tel')?.textContent.trim() || ''; }); new MutationObserver(f).observe(a, { childList: true, subtree: true }); f(); })();
+// =====================================================================
+// JANELAS IGUAIS AO DESENHO (30/12, tarde). Os campos são os mesmos de antes
+// (mesmos ids e mesmas gravações); aqui só mudam o lugar, os nomes e a aparência.
+// =====================================================================
+const nvEl = (cls, ...f) => { const d = document.createElement('div'); d.className = cls; f.filter(Boolean).forEach(x => d.append(x)); return d; };
+const nvId = i => document.getElementById(i);
+// Campo: rótulo em cima, controle embaixo. Leva junto o calendário e o botão que acompanham o campo.
+function nvCampo(rot, el, cls = '') {
+    const e = typeof el === 'string' ? nvId(el) : el; if (!e) return null;
+    const l = document.createElement('label'); l.textContent = rot; if (e.id) l.htmlFor = e.id;
+    const cal = e.nextElementSibling?.classList?.contains('nv-cal-b') ? e.nextElementSibling : null;
+    return nvEl(`nv-c ${cls}`, l, e, cal);
+}
+const nvDupla = (...f) => nvEl('nv-dupla', ...f);
+function nvSeg(ops, atual, muda) { // duas (ou três) opções lado a lado
+    const d = nvEl('nv-med'); d.setAttribute('role', 'radiogroup');
+    const pinta = v => d.querySelectorAll('button').forEach(b => { const on = b.dataset.v === String(v); b.classList.toggle('on', on); b.setAttribute('aria-checked', on); });
+    ops.forEach(([v, t]) => { const b = document.createElement('button'); b.type = 'button'; b.setAttribute('role', 'radio'); b.dataset.v = v; b.textContent = t; b.onclick = () => { pinta(v); muda(v); }; d.append(b); });
+    d.nvPinta = pinta; pinta(atual); return d;
+}
+// Refaz o miolo de um formulário: o que não entra no desenho fica guardado (oculto) para nada se perder.
+function nvForma(form, largura, campos, botoes) {
+    const f = typeof form === 'string' ? nvId(form) : form; if (!f || f.dataset.nv) return null; f.dataset.nv = 1;
+    const mc = f.closest('.modal-content'); mc.classList.add('nv-mod'); mc.style.cssText = `--w:${largura}px`;
+    const corpo = nvEl('nv-jan-b nv-largo', ...campos), rod = nvEl('nv-jan-r', ...botoes), resto = nvEl('nv-resto'); resto.hidden = true;
+    [...f.childNodes].forEach(n => resto.append(n));
+    botoes.forEach((b, i) => { b.removeAttribute('style'); b.className = i === botoes.length - 1 ? 'nv-b1' : 'nv-b2'; });
+    f.append(resto, corpo, rod); return corpo;
+}
+const nvBts = f => { const b = [...nvId(f).querySelectorAll(':scope button')].filter(x => /^(Cancelar|Salvar)$/.test(x.textContent.trim())); return b.slice(-2); };
+const nvCaixaSec = (tit, extra, ...f) => { const t = nvEl('nv-sx-t'); t.innerHTML = `<span>${tit}</span>`; if (extra) t.append(extra); return nvEl('nv-sx', t, ...f); };
+const nvRS = el => { const e = nvId(el), d = nvEl('nv-lin'); const s = document.createElement('span'); s.className = 'nv-un'; s.textContent = 'R$'; e.before(d); d.append(s, e); return d; };
+
+// ---------- Cupom ----------
+[['', 'form-cupom', 'n'], ['edit-', 'form-edit-cupom', 'e']].forEach(([p, f, k]) => {
+    if (!nvId(f)) return; const b = nvBts(f), tipo = nvId(`${p}cupom-tipo`), sel = [['fixo', 'Valor fixo'], ['percentual', 'Porcentagem']];
+    const cod = nvId(`${p}cupom-codigo`), g = cod.closest('.cupom-codigo-linha'), lin = g || cod;
+    if (g) { g.className = 'nv-lin'; g.querySelector('button').className = 'nv-sq'; cod.placeholder = 'EX.: BEMVINDO'; }
+    const v = nvRS(`${p}cupom-valor`), m = nvRS(`${p}cupom-minimo`), un = () => { v.firstChild.textContent = tipo.value === 'percentual' ? '%' : 'R$'; };
+    const seg = nvSeg(sel, tipo.value, x => { tipo.value = x; tipo.dispatchEvent(new Event('change', { bubbles: true })); });
+    const ass = document.querySelector(`#rd-cupped-${k}`)?.closest('.rd-cupped-l');
+    nvForma(f, 460, [nvCampo('Nome do cupom', lin), nvDupla(nvCampo('Validade', `${p}cupom-validade`), nvCampo('Máximo de uso', `${p}cupom-max-uso`)), nvCampo('Tipo de desconto', seg), nvDupla(nvCampo('Valor do desconto', v), nvCampo('Pedido mínimo', m)), ass && nvCampo('Pedido associado (opcional)', ass)], b);
+    const pd = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value');
+    Object.defineProperty(tipo, 'value', { configurable: true, get() { return pd.get.call(this); }, set(x) { pd.set.call(this, x); seg.nvPinta(pd.get.call(this)); un(); } });
+    tipo.addEventListener('change', un); nvId(f).addEventListener('reset', () => setTimeout(() => { seg.nvPinta(tipo.value); un(); })); un();
+});
+
+// ---------- Data específica ----------
+[['', 'form-add-excecao', ''], ['edit-', 'form-edit-excecao', '-display']].forEach(([p, f, sd]) => {
+    if (!nvId(f)) return; const b = nvBts(f), fe = nvId(`${p}exc-fechado`), seg = nvSeg([['a', 'Abrir em outros horários'], ['f', 'Não atender']], 'a', v => { fe.checked = v === 'f'; fe.dispatchEvent(new Event('change', { bubbles: true })); });
+    const h = nvId(`${p}container-exc-horas`), m = nvId(`${p}container-exc-msg`);
+    [[h, `${p}exc-horas`, 'Horários disponíveis'], [m, `${p}exc-mensagem`, 'Mensagem para os clientes']].forEach(([c, i, r]) => { const x = nvId(i); c.replaceChildren(...nvCampo(r, x).childNodes); c.className = 'nv-c'; });
+    nvId(`${p}exc-horas`).placeholder = 'Ex.: 8h, 9h, 10h, 11h'; nvId(`${p}exc-mensagem`).placeholder = 'Ex.: estaremos fechados nesta data.';
+    nvForma(f, 460, [nvCampo('Vale para o cardápio', `${p}exc-cardapio-box`, 'exc-cardapio-grupo'), nvDupla(nvCampo('Data', `${p}exc-data${sd}`), nvCampo('Até (opcional)', `${p}exc-data-fim`)), nvCampo('Nesta data', seg), h, m, nvCampo('Vale para as categorias', `${p}exc-categorias`), nvCampo('Etiqueta (opcional)', `${p}exc-etiqueta`)], b);
+    const alt = p ? 'toggleEditExcecaoCampos' : 'toggleExcecaoCampos', o = window[alt];
+    window[alt] = function() { const r = o.apply(this, arguments); seg.nvPinta(fe.checked ? 'f' : 'a'); h.style.display = m.style.display = ''; h.hidden = fe.checked; m.hidden = !fe.checked; return r; };
+    window[alt]();
+});
+
+// ---------- Textos com negrito, itálico, sublinhado e alinhamento ----------
+document.querySelectorAll('.cat-rich-toolbar:not(.aviso-position-toolbar)').forEach(t => {
+    const bs = [...t.querySelectorAll('button')]; if (bs.length < 7) return;
+    const ic = ['bold', 'italic', 'underline', 'align-left', 'align-center', 'align-right', 'align-justify'], tt = ['Negrito', 'Itálico', 'Sublinhado', 'Alinhar à esquerda', 'Centralizar', 'Alinhar à direita', 'Justificar'], cm = ['bold', 'italic', 'underline', 'justifyLeft', 'justifyCenter', 'justifyRight', 'justifyFull'];
+    t.className = 'nv-tx'; bs.forEach((b, i) => { b.innerHTML = nvIc(ic[i]); b.title = tt[i]; b.setAttribute('aria-label', tt[i]); b.dataset.c = cm[i]; b.addEventListener('mousedown', e => e.preventDefault()); }); t.replaceChildren(...bs);
+    t.nextElementSibling?.classList.add('nv-tx-ed');
+});
+document.addEventListener('selectionchange', () => { const e = document.activeElement; if (!e?.classList?.contains('nv-tx-ed')) return; e.previousElementSibling?.querySelectorAll('button[data-c]').forEach(b => { let on = false; try { on = document.queryCommandState(b.dataset.c); } catch (x) {} b.classList.toggle('on', on); }); });
+const nvTexto = i => { const ed = nvId(i); return nvEl('nv-tx-g', ed.previousElementSibling, ed, ed.nextElementSibling); };
+const nvData4 = (p, r1 = 'Início', r2 = 'Fim') => { const h = i => { const e = nvId(i); e.placeholder = 'hh:mm'; return e; }; return [nvDupla(nvCampo(r1, `${p}-inid`), nvCampo('Hora', h(`${p}-inih`))), nvDupla(nvCampo(r2, `${p}-fimd`), nvCampo('Hora', h(`${p}-fimh`)))]; };
+
+// ---------- Categoria ----------
+[['ac', 'form-add-cat'], ['ec', 'form-edit-cat']].forEach(([p, f]) => {
+    if (!nvId(f)) return; const b = nvBts(f), inc = i => { const c = nvId(i).closest('.rd-incluir'), bt = c.querySelector('.rd-mais-ic'); bt.className = 'nv-mais-b'; return nvCaixaSec(c.querySelector('label').textContent, bt, nvId(i)); };
+    const ret = nvId(`${p}-entini`) && nvCaixaSec('Datas permitidas para retirada', null, nvDupla(nvCampo('Primeiro dia', `${p}-entini`), nvCampo('Último dia', `${p}-entfim`)), nvCampo('Mensagem exibida no site', nvTexto(`${p}-ent-obs-editor`)));
+    nvForma(f, 480, [nvCampo('Nome', `${p}-nome`), nvDupla(nvCampo('Medida', `${p}-col`), nvCampo('Mínimo total', `${p}-min`)), inc(`${p}-cards-sel`), inc(`${p}-produtos-sel`), nvCampo('Comunicado da categoria', nvTexto(`${p}-obs-editor`)), nvCaixaSec('Aparece no site', null, ...nvData4(p)), ret], b);
+});
+
+// ---------- Comunicado ----------
+[['aa', 'form-add-aviso'], ['ea', 'form-edit-aviso']].forEach(([p, f]) => {
+    if (!nvId(f)) return; const b = nvBts(f), pos = nvId(`${p}-img-pos`), campo = nvId(`${p}-file`).closest('.aviso-image-field');
+    const seg = nvSeg([['top', 'Em cima'], ['bottom', 'Embaixo']], pos.value || 'top', v => window.setAvisoImagePosition(p, v)), o = window.setAvisoImagePosition;
+    window.setAvisoImagePosition = function(q, v) { const r = o.apply(this, arguments); if (q === p) seg.nvPinta(v || 'top'); return r; };
+    const card = document.createElement('select'), prev = nvId(`${p}-img-preview`), none = nvId(`${p}-img-none`);
+    card.id = `${p}-cardapio`;
+    const up = nvId(`${p}-file`).closest('label'), inp = nvId(`${p}-file`), rem = nvId(`btn-remove-${p}-img`), lst = nvId(`${p}-file-list`), nome = nvId(`${p}-file-name`), rmi = nvId(`${p}-remove-img`);
+    up.className = 'nv-ft-b'; up.innerHTML = nvIc('camera'); up.title = 'Escolher fotos'; up.append(inp); if (rem) { rem.className = 'nv-ft-b del'; rem.title = 'Tirar foto'; }
+    const foto = nvEl('nv-ft', prev, none, lst, nome, nvEl('nv-ft-l', up, rem), rmi);
+    nvForma(f, 440, [nvCampo('Título', `${p}-tit`), nvCampo('Texto', nvTexto(`${p}-txt-editor`)), nvCampo('Foto', foto), nvCampo('Posição da foto', seg), nvCampo('Cardápio', card), ...nvData4(p)], b);
+    campo?.remove?.();
+});
+
+// ---------- Item ----------
+window.nvCatsItem = function(p) {
+    const box = nvId(`nv-${p}-cats`); if (!box) return; const S = window.__rdItemCats[p], n = S.size;
+    box.querySelector('.nv-sx-t').innerHTML = `<span>Categorias</span><small>${n} ${n === 1 ? 'marcada' : 'marcadas'}</small>`;
+    box.querySelector('.nv-sx-l').innerHTML = orderedCategoriesList().map(c => `<label class="nv-sx-i ${S.has(c.nome) ? 'on' : ''}"><input type="checkbox" ${S.has(c.nome) ? 'checked' : ''} data-c="${nvEsc(c.nome)}"><span>${nvEsc(baseNomeCategoria(c.nome))}</span>${cardapiosDaCategoria(c).map(nvTagCard).join('')}</label>`).join('') || '<small class="nv-det-z">Nenhuma categoria cadastrada.</small>';
+};
+[['a', 'form-add-prod'], ['e', 'form-edit-prod']].forEach(([p, f]) => {
+    if (!nvId(f)) return; const b = nvBts(f), med = nvId(`${p}-medida`), cats = nvCaixaSec('Categorias', null, nvEl('nv-sx-l')); cats.id = `nv-${p}-cats`;
+    cats.addEventListener('change', e => { const c = e.target.dataset.c; if (!c) return; if (e.target.checked) window.__rdItemCats[p].add(c); else window.__rdItemCats[p].delete(c); window.rdRenderChipsCat(); });
+    med.className = 'nv-med'; const [mi, ta] = [med.querySelector('[data-m=min]'), med.querySelector('[data-m=tam]')]; mi.textContent = 'Quantidade mínima'; med.append(ta, mi);
+    const inp = nvId(`${p}-file`), up = inp.closest('label'), prev = nvId(`${p}-img-preview`), car = prev.closest('.upload-current-carousel'), lst = nvId(`${p}-file-list`);
+    up.className = 'nv-fi-b'; up.title = 'Escolher fotos'; up.innerHTML = nvIc('image'); up.append(inp);
+    const rem = nvId('btn-remove-e-img'); if (p === 'e' && rem) { rem.className = 'nv-fi-x'; rem.title = 'Tirar foto'; rem.innerHTML = nvIc('xmark'); }
+    const foto = nvEl('nv-fi', car, up, p === 'e' ? rem : null), nome = nvId(`${p}-nome`), topo = nvEl('nv-it-t', foto, nvCampo('Nome', nome));
+    nome.placeholder = 'Ex.: Bolo de cenoura'; nvId(`${p}-dmenu`).placeholder = 'Aparece para o cliente';
+    const val = p === 'a' ? nvEl('nv-vr', nvId('variations-container'), nvId('btn-add-variation')) : nvEl('nv-vr', nvDupla(nvId('e-tam-container'), nvId('e-min').parentElement, nvId('e-preco').parentElement), nvId('e-outros-tamanhos-wrap'));
+    const ad = val.querySelector(p === 'a' ? '#btn-add-variation' : '#e-outros-tamanhos-wrap > button'); ad.className = 'nv-tracejado'; ad.innerHTML = `${nvIc('plus')}Outro tamanho`; ad.style.cssText = p === 'a' ? 'display:none' : '';
+    nvForma(f, 460, [topo, nvEl('nv-fi-l', lst), nvCampo('Descrição', `${p}-dmenu`), nvCampo('Vendido por', med), val, cats], b);
+});
+(function() {
+    const o = window.rdRenderChipsCat; window.rdRenderChipsCat = function() { const r = o.apply(this, arguments); ['a', 'e'].forEach(window.nvCatsItem); return r; };
+    const add = window.addVariation; window.addVariation = function() { const r = add.apply(this, arguments); document.querySelectorAll('#variations-container .variation-block').forEach(b => { b.removeAttribute('style'); b.querySelector('.form-grid')?.removeAttribute('style'); const x = b.querySelector(':scope > button'); if (x) { x.removeAttribute('style'); x.className = 'nv-lixo'; x.title = 'Tirar'; x.innerHTML = nvIc('trash'); } }); return r; };
+})();
+
+// ---------- Escolher itens, categorias e cardápios: quadro com marcação e etiquetas ----------
+window.rdSeletor = function({ titulo, itens, marcados, aoAplicar, unico }) {
+    window.__rdSel = { itens, marcados: new Set(marcados), aoAplicar, busca: '', unico: !!unico };
+    let m = nvId('rd-modal-seletor');
+    if (!m) { m = document.createElement('div'); m.id = 'rd-modal-seletor'; m.className = 'modal'; m.addEventListener('click', e => { if (e.target === m) window.closeModal('rd-modal-seletor'); }); document.body.appendChild(m); }
+    const oq = /categoria/i.test(titulo) && !/^Cardápios/i.test(titulo) ? 'categoria' : /cardápio/i.test(titulo) ? 'cardápio' : /item|itens|produto/i.test(titulo) ? 'item' : 'nome';
+    m.innerHTML = `<div class="nv-jan" style="--w:460px" role="dialog" aria-label="${nvEsc(titulo)}"><div class="nv-jan-h"><h3>${titulo}</h3><button type="button" class="nv-jan-x" aria-label="Fechar" onclick="window.closeModal('rd-modal-seletor')">${nvIc('xmark')}</button></div>
+        <div class="nv-jan-b">${itens.length > 5 ? `<input type="search" class="nv-busca" id="rd-sel-q" placeholder="Buscar ${oq}..." oninput="window.__rdSel.busca=this.value; window.rdSelLista()">` : ''}<div class="nv-sx"><div class="nv-sx-t"><span>${{ categoria: 'Categorias', 'cardápio': 'Cardápios', item: 'Itens' }[oq] || 'Lista'}</span><small id="rd-sel-cont"></small></div><div id="rd-sel-lista" class="nv-sx-l"></div></div></div>
+        <div class="nv-jan-r"><button type="button" class="nv-b2" onclick="window.closeModal('rd-modal-seletor')">Cancelar</button><button type="button" class="nv-b1" onclick="window.rdSelAplicar()">Salvar</button></div></div>`;
+    window.openModal('rd-modal-seletor'); window.rdSelLista();
+};
+window.rdSelLista = function() {
+    const st = window.__rdSel; if (!st) return; const q = normEst(st.busca), cs = new Map((window.__cardapios || []).flatMap(c => [[normEst(c.nome), c.id], [normEst(curtoCardapioEst(c.id)), c.id]]));
+    const conta = () => { const n = st.marcados.size, f = /^(Categorias)$/.test(document.querySelector('#rd-modal-seletor .nv-sx-t span')?.textContent) ? 'a' : 'o'; nvId('rd-sel-cont').textContent = `${n} marcad${f}${n === 1 ? '' : 's'}`; };
+    const vis = st.itens.filter(i => !q || normEst(`${i.nome} ${i.sub || ''} ${i.extra || ''}`).includes(q));
+    nvId('rd-sel-lista').innerHTML = vis.map(i => { const ps = String(i.sub || '').split(/,\s*|\s*·\s*/).filter(Boolean), tg = ps.length && ps.every(x => cs.has(normEst(x))) ? ps.map(x => nvTagCard(cs.get(normEst(x)))).join('') : i.sub ? `<small>${nvEsc(i.sub)}</small>` : ''; return `<label class="nv-sx-i ${st.marcados.has(i.k) ? 'on' : ''}"><input type="checkbox" ${st.marcados.has(i.k) ? 'checked' : ''} onchange="window.rdSelMarcar(this, ${rdArg(i.k)})"><span>${nvEsc(i.nome)}</span>${tg}</label>`; }).join('') || '<small class="nv-det-z">Nada encontrado.</small>';
+    conta(); window.__nvSelConta = conta;
+};
+window.rdSelMarcar = function(cb, k) {
+    const st = window.__rdSel;
+    if (st.unico && cb.checked) { st.marcados.clear(); document.querySelectorAll('#rd-sel-lista .nv-sx-i').forEach(l => { const i = l.querySelector('input'); if (i !== cb) { i.checked = false; l.classList.remove('on'); } }); }
+    if (cb.checked) st.marcados.add(k); else st.marcados.delete(k); cb.closest('.nv-sx-i').classList.toggle('on', cb.checked); window.__nvSelConta?.();
+};
+
+// ---------- Gastos: marcas, itens e locais ----------
+function nvLista({ id, tit, uma, rot, itens, renomear, excluir, cadastrar, extra }) {
+    let m = nvId(id); if (!m || !m.querySelector('.nv-jan')) { m?.remove(); m = document.createElement('div'); m.id = id; m.className = 'modal'; m.onclick = e => { if (e.target === m) window.closeModal(id); }; document.body.appendChild(m); }
+    m.innerHTML = `<div class="nv-jan" style="--w:400px" role="dialog" aria-label="${tit}"><div class="nv-jan-h"><h3>${tit}</h3><button type="button" class="nv-jan-x" aria-label="Fechar" onclick="window.closeModal('${id}')">${nvIc('xmark')}</button></div>
+        <div class="nv-jan-b nv-largo"><div class="nv-c"><label>Buscar ${uma}</label><input type="search" class="nv-l-b" placeholder="${rot}"></div><div class="nv-sx"><div class="nv-sx-t"><span>${tit}</span><button type="button" class="nv-mais-b" title="Nov${/marca/.test(uma) ? 'a' : 'o'} ${uma}" aria-label="Incluir ${uma}">${nvIc('plus')}</button></div><div class="nv-sx-l"></div></div></div></div>`;
+    const bx = m.querySelector('.nv-sx-l'), b = m.querySelector('.nv-l-b'); let ed = -1;
+    const pinta = () => {
+        const L = itens(b.value);
+        bx.innerHTML = (ed === 'n' ? `<div class="nv-li"><input type="text" placeholder="${rot}" data-i="n"><button type="button" class="rd-ib vis" data-ok="n" aria-label="Salvar" title="Salvar">${nvIc('check')}</button><button type="button" class="rd-ib del" data-ca aria-label="Cancelar" title="Cancelar">${nvIc('xmark')}</button></div>` : '')
+            + (L.map((x, i) => ed === i ? `<div class="nv-li"><input type="text" value="${nvEsc(x.nome)}" data-i="${i}">${extra ? extra(x, i) : ''}<button type="button" class="rd-ib vis" data-ok="${i}" aria-label="Salvar" title="Salvar">${nvIc('check')}</button><button type="button" class="rd-ib del" data-ca aria-label="Cancelar" title="Cancelar">${nvIc('xmark')}</button></div>`
+                : `<div class="nv-li"><span title="${x.usos} ${x.usos === 1 ? 'lançamento' : 'lançamentos'}">${nvEsc(x.nome)}</span><button type="button" class="rd-ib ed" data-ed="${i}" aria-label="Editar ${nvEsc(x.nome)}" title="Editar">${nvIc('pen')}</button><button type="button" class="rd-ib del" data-ex="${i}" aria-label="Excluir ${nvEsc(x.nome)}" title="Excluir">${nvIc('trash')}</button></div>`).join('') || (ed === 'n' ? '' : '<small class="nv-det-z">Nada encontrado.</small>'));
+        bx.querySelector('input')?.focus();
+    };
+    const ok = async v => { const t = bx.querySelector('input[data-i]').value.trim(); if (!t) return window.showToast('Digite o nome.', true); if (v === 'n') await cadastrar(t); else if (t !== itens(b.value)[+v]?.nome) await renomear(+v, t); ed = -1; pinta(); };
+    bx.onclick = e => { const x = e.target.closest('button'); if (!x) return; if (x.dataset.ed) { ed = +x.dataset.ed; pinta(); } else if (x.dataset.ok) ok(x.dataset.ok); else if ('ca' in x.dataset) { ed = -1; pinta(); } else if (x.dataset.ex) excluir(+x.dataset.ex); };
+    bx.onkeydown = e => { if (e.key === 'Enter' && e.target.dataset.i) { e.preventDefault(); ok(e.target.dataset.i); } if (e.key === 'Escape' && e.target.dataset.i) { e.stopPropagation(); ed = -1; pinta(); } };
+    m.querySelector('.nv-mais-b').onclick = () => { ed = 'n'; pinta(); }; b.oninput = () => { ed = -1; pinta(); b.focus(); };
+    m.nvPinta = () => { if (ed === -1) pinta(); }; pinta(); window.openModal(id);
+}
+const nvCampoOculto = (id, v) => { let i = nvId(id); if (!i) { i = document.createElement('input'); i.type = 'hidden'; i.id = id; document.body.append(i); } i.value = v; };
+window.renderListaMarcasGasto = () => nvId('modal-marcas-gasto')?.nvPinta?.(); window.renderListaProdutosGasto = () => nvId('modal-produtos-gasto')?.nvPinta?.(); window.renderListaLocaisGasto = () => nvId('modal-locais-gasto')?.nvPinta?.();
+window.abrirModalMarcasGasto = () => nvLista({ id: 'modal-marcas-gasto', tit: 'Marcas', uma: 'marca', rot: 'Nome da marca', itens: q => (window.__marcasGastoLista = listaMarcasGastoComUso().filter(m => !q || window.normalizarMarcaGasto(m.nome).includes(window.normalizarMarcaGasto(q)))), renomear: (i, v) => window.renomearMarcaGasto(i, v), excluir: i => { const n = window.__marcasGastoLista[i].nome; window.closeModal('modal-marcas-gasto'); window.excluirMarcaGasto(n); }, cadastrar: v => { nvCampoOculto('nova-marca-gasto', v); return window.cadastrarMarcaGastoModal(); } });
+window.abrirModalProdutosGasto = () => nvLista({ id: 'modal-produtos-gasto', tit: 'Itens', uma: 'item', rot: 'Nome do item', itens: q => (window.__produtosGastoLista = listaItensGastoComUso().filter(i => !q || normalizarBuscaGasto(i.nome).includes(normalizarBuscaGasto(q)))), renomear: (i, v) => window.renomearProdutoGasto(i, v), excluir: i => window.excluirProdutoGastoLista(i), cadastrar: v => { nvCampoOculto('novo-produto-gasto', v); return window.cadastrarProdutoGastoModal(); }, extra: (x, i) => `<select aria-label="Medida" onchange="window.rdMedidaItemGasto(${i}, this.value)">${['Unidade', 'Peso', 'Líquido', 'Misto'].map(o => `<option ${x.medida === o ? 'selected' : ''}>${o}</option>`).join('')}</select>` });
+window.abrirModalLocaisGasto = () => nvLista({ id: 'modal-locais-gasto', tit: 'Locais', uma: 'local', rot: 'Nome do local', itens: q => (window.__locaisGastoLista = listaLocaisGastoComUso().filter(l => !q || window.normalizarLocalGasto(l.nome).includes(window.normalizarLocalGasto(q)))), renomear: (i, v) => window.renomearLocalGasto(i, v), excluir: i => window.excluirLocalGastoLista(i), cadastrar: v => { nvCampoOculto('novo-local-gasto', v); return window.cadastrarLocalGastoModal(); } });
+
+// ---------- Editar lançamento de gasto ----------
+(function() {
+    const f = 'form-editar-gasto-lancamento'; if (!nvId(f)) return; const b = nvBts(f), g = i => { const s = nvId(`edit-lanc-${i}`), w = s.parentElement; w.classList.add('nv-sw'); return nvEl('nv-sw-g', w, nvId(`edit-lanc-${i}-novo-input`)); };
+    const med = (nvId('edit-lanc-peso') || nvId('edit-lanc-medida')), medW = med?.closest('.rd-qtd-un') || med, nota = nvId('edit-lanc-nota').closest('.gasto-nota-wrap'), par = nvId('edit-lanc-parcelas-wrap');
+    const anx = [...nvId(f).querySelectorAll('[id*=anexo],[class*=anexo]')].find(x => !nota.contains(x) && !x.closest('[class*=anexo] [class*=anexo]'));
+    nvForma(f, 500, [nvCampo('Item', g('item')), nvDupla(nvCampo('Marca', g('marca')), nvCampo('Local', g('local'))), nvDupla(medW && nvCampo('Medida de cada', medW), nvCampo('Quantidade', 'edit-lanc-qtd')), nvDupla(nvCampo('Valor unitário', 'edit-lanc-unit'), nvCampo('Desconto (R$)', 'edit-lanc-desc')), nvDupla(nvCampo('Comprador', 'edit-lanc-comprador'), nvCampo('Data', 'edit-lanc-data')), nvEl('nv-dupla nv-np', nvCampo('Nota fiscal', nota), par), nvCampo('Observação', 'edit-lanc-obs'), anx], b);
+    par.classList.add('nv-c'); nvId(f).querySelector('.nv-jan-b').classList.add('nv-g14');
+})();
+
+// ---------- Gastos: lista ----------
+(function() {
+    const o = window.renderGastosLancamentosLista; if (!o) return;
+    window.renderGastosLancamentosLista = function() {
+        const r = o.apply(this, arguments), box = nvId('rd-gastos-lista'); if (!box) return r;
+        const h = box.querySelector('.rd-gl-h'); if (!h) return r;
+        h.innerHTML = ['Item', 'Local', 'Quantidade', 'Unidade', 'Total', 'Comprador', 'Data', 'Ações'].map(x => `<span>${x}</span>`).join('');
+        const q = v => (Number(v) || 0).toLocaleString('pt-BR', { maximumFractionDigits: 3 });
+        box.querySelectorAll('.rd-gl:not(.rd-gl-h)').forEach(l => {
+            const x = allGastosLancamentos.find(y => y.id === l.dataset.lancId); if (!x) return; const c = [...l.querySelectorAll(':scope > .rd-gl-c')], nome = l.querySelector('.rd-gl-item');
+            const nota = c[8]?.querySelector('.rd-gl-v'), nt = nota && nota.textContent.trim() !== '—' ? nota.innerHTML : '';
+            nome.innerHTML = `<b>${escapeHTMLGasto(x.itemNome || '')}</b><small>${escapeHTMLGasto(x.marca || (x.nome !== x.itemNome ? x.nome : '') || (window.innerWidth <= 1100 && (x.localCompra || x.local) ? '' : 'Sem marca'))}<span class="nv-gl-lo">${escapeHTMLGasto(x.localCompra || x.local || '')}</span></small>${x.observacao ? `<small class="ob">${escapeHTMLGasto(x.observacao)}</small>` : ''}${nt ? `<span class="nv-gl-n">${nt}</span>` : ''}`;
+            const med = String(x.peso || '').replace(/(\d)\s*([a-zA-Z])/, '$1 $2'); c[3].querySelector('.rd-gl-v').textContent = med ? `${q(x.quantidade)} × ${med}` : `${q(x.quantidade)} ${x.unidadeQtd || 'un'}`;
+            [0, 2, 8, 9].forEach(i => c[i]?.remove());
+        });
+        return r;
+    };
+    const b = nvId('gastos-busca'), tr = window.trocarSubAbaGastos; window.trocarSubAbaGastos = function(a) { const r = tr.apply(this, arguments); if (b) b.placeholder = a === 'lancamentos' ? 'Item, marca ou local...' : 'Buscar item...'; return r; };
+})();
+
+// ---------- Exportar gastos ----------
+window.exportarGastos = function() {
+    if (!window.gastosDataInicial) { const h = new Date(); window.gastosDataInicial = new Date(h.getFullYear(), h.getMonth(), 1); window.gastosDataFinal = new Date(h.getFullYear(), h.getMonth() + 1, 0); }
+    const iso = d => isoDeDataEst(d), I = window.gastosDataInicial, F = window.gastosDataFinal || I;
+    modalEst('modal-nv-exp', 'Exportar gastos', '', 400);
+    const m = nvId('modal-nv-exp'); m.innerHTML = `<div class="nv-jan" style="--w:400px" role="dialog" aria-label="Exportar gastos"><div class="nv-jan-h"><h3>Exportar gastos</h3><button type="button" class="nv-jan-x" aria-label="Fechar" onclick="window.closeModal('modal-nv-exp')">${nvIc('xmark')}</button></div>
+        <div class="nv-jan-b nv-largo"><div class="nv-dupla"><div class="nv-c"><label>De</label><input type="date" id="nv-ex-i" value="${iso(I)}"></div><div class="nv-c"><label>Até</label><input type="date" id="nv-ex-f" value="${iso(F)}"></div></div><div class="nv-c" id="nv-ex-t"><label>Arquivo</label></div>
+        <div class="nv-cks">${[['i', 'Separar por item', 1], ['c', 'Separar por comprador', 1], ['o', 'Incluir observações', 0]].map(([k, t, on]) => `<label><input type="checkbox" id="nv-ex-${k}" ${on ? 'checked' : ''}><span>${t}</span></label>`).join('')}</div></div>
+        <div class="nv-jan-r"><button type="button" class="nv-b2" onclick="window.closeModal('modal-nv-exp')">Cancelar</button><button type="button" class="nv-b1" onclick="window.nvExportar()">Exportar</button></div></div>`;
+    window.__nvExT = 'p'; nvId('nv-ex-t').append(nvSeg([['p', 'Planilha'], ['d', 'PDF']], 'p', v => { window.__nvExT = v; }));
+};
+window.nvExportar = async function() {
+    const i = nvId('nv-ex-i').value, f = nvId('nv-ex-f').value || i, k = x => nvId(`nv-ex-${x}`).checked, pi = k('i'), pc = k('c'), po = k('o'), item = nvId('gastos-filtro-item')?.value || '';
+    if (!i || f < i) return window.showToast('Confira o período.', true);
+    const L = allGastosLancamentos.filter(l => { const d = parseDataGasto(l.dataCompra || ''); if (!d) return false; const s = isoDeDataEst(d); return s >= i && s <= f && (!item || l.itemId === item); }).map(l => ({ it: l.itemNome || '', ma: l.marca || '', lo: l.localCompra || '', me: l.peso || '', q: Number(l.quantidade) || 0, u: Number(l.valorUnidade) || 0, t: Number(l.valorTotal) || 0, co: l.comprador || '', da: isoDeDataEst(parseDataGasto(l.dataCompra)), ob: l.observacao || '' }));
+    if (!L.length) return window.showToast('Nenhum gasto neste período.', true);
+    const cmp = (a, b) => String(a).localeCompare(String(b), 'pt-BR'), G = new Map();
+    L.sort((a, b) => (pc ? cmp(a.co, b.co) : 0) || (pi ? cmp(a.it, b.it) : 0) || cmp(a.da, b.da)).forEach(l => { const c = [pc && (l.co || 'Sem comprador'), pi && l.it].filter(Boolean).join(' · '); if (!G.has(c)) G.set(c, []); G.get(c).push(l); });
+    const C = ['Data', 'Item', 'Marca', 'Local', 'Medida', 'Quantidade', 'Valor unit.', 'Total', 'Comprador', ...(po ? ['Observação'] : [])], cent = v => Math.round(v * 100) / 100, tot = cent(L.reduce((a, l) => a + l.t, 0)), br = s => s.split('-').reverse().join('/'), per = i === f ? br(i) : `${br(i)} a ${br(f)}`;
+    const val = l => [br(l.da), l.it, l.ma, l.lo, l.me, l.q, l.u, l.t, l.co, ...(po ? [l.ob] : [])], nome = `gastos_${i}_a_${f}`;
+    window.closeModal('modal-nv-exp');
+    if (window.__nvExT === 'd') {
+        const w = window.open('', '_blank'); if (!w) return window.showToast('O navegador bloqueou a janela. Libere as janelas deste site e tente de novo.', true);
+        const e = v => nvEsc(typeof v === 'number' ? v.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : v);
+        w.document.write(`<!doctype html><html lang="pt-BR"><meta charset="utf-8"><title>${nome}</title><style>@page{size:A4 landscape;margin:14mm}body{font:12px 'Segoe UI',Roboto,Arial,sans-serif;color:#1D2814}h1{font-size:20px;margin:0 0 2px}p{margin:0 0 14px;color:#5C5F4E}h2{font-size:13px;margin:16px 0 6px;color:#8C3B22}table{width:100%;border-collapse:collapse}th{background:#F4E6CB;text-align:left;font-size:11px}th,td{padding:6px 8px;border-bottom:1px solid #ddd}td.n,th.n{text-align:right;white-space:nowrap}tr{break-inside:avoid}.t{margin-top:16px;font-size:16px;font-weight:700;text-align:right}</style><h1>Gastos FAVU</h1><p>${per}</p>${[...G].map(([g, l]) => `${g ? `<h2>${nvEsc(g)} · ${rdBRL(l.reduce((a, x) => a + x.t, 0))}</h2>` : ''}<table><tr>${C.map((c, n) => `<th class="${n > 4 && n < 8 ? 'n' : ''}">${c}</th>`).join('')}</tr>${l.map(x => `<tr>${val(x).map((v, n) => `<td class="${n > 4 && n < 8 ? 'n' : ''}">${n === 5 ? v.toLocaleString('pt-BR') : e(v)}</td>`).join('')}</tr>`).join('')}</table>`).join('')}<div class="t">Total: ${rdBRL(tot)}</div></html>`);
+        w.document.close(); setTimeout(() => { w.focus(); w.print(); }, 400); return;
+    }
+    const R = [['Gastos FAVU', per], [], C]; [...G].forEach(([g, l]) => { l.forEach(x => R.push(val(x))); if (g) { const s = Array(C.length).fill(''); s[0] = `Subtotal ${g}`; s[7] = cent(l.reduce((a, x) => a + x.t, 0)); R.push(s); } }); const z = Array(C.length).fill(''); z[0] = 'Total'; z[7] = tot; R.push(z);
+    try {
+        const X = await carregarSheetJSAdmin(), ws = X.utils.aoa_to_sheet(R); ws['!cols'] = [12, 26, 16, 18, 10, 11, 12, 12, 12, 30].slice(0, C.length).map(w => ({ wch: w }));
+        for (let r = 3; r < R.length; r++) [6, 7].forEach(c => { const y = ws[X.utils.encode_cell({ r, c })]; if (y && typeof y.v === 'number') y.z = '"R$" #,##0.00'; });
+        const wb = X.utils.book_new(); X.utils.book_append_sheet(wb, ws, 'Gastos'); X.writeFile(wb, `${nome}.xlsx`);
+    } catch (e) { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\uFEFF' + R.map(l => l.map(v => typeof v === 'number' ? String(v).replace('.', ',') : `"${String(v ?? '').replace(/"/g, '""')}"`).join(';')).join('\n')], { type: 'text/csv;charset=utf-8' })); a.download = `${nome}.csv`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); }
+    window.showToast('Download iniciado!');
+};
+
+// ---------- Fechamento ----------
+function nvJan(id, tit, larg, corpo, rod) { rdModalSimples(id, tit, '', ''); const m = nvId(id); m.innerHTML = `<div class="nv-jan" style="--w:${larg}px" role="dialog" aria-label="${nvEsc(tit)}"><div class="nv-jan-h"><h3>${tit}</h3><button type="button" class="nv-jan-x" aria-label="Fechar" onclick="window.closeModal('${id}')">${nvIc('xmark')}</button></div><div class="nv-jan-b nv-largo">${corpo}</div><div class="nv-jan-r">${rod}</div></div>`; return m; }
+const nvCanc = id => `<button type="button" class="nv-b2" onclick="window.closeModal('${id}')">Cancelar</button>`;
+window.rdFechLancamentoManual = async function() {
+    if (!window.__fech) await fechCarregar(); if (!window.__fechMes) window.__fechMes = fechChave(new Date());
+    nvJan('rd-modal-fech', 'Lançamento manual', 440, `<div class="nv-c"><label>Tipo</label><select id="rd-am-tipo"><option value="arabela">Pagamento para Arabela</option><option value="flavio">Pagamento para Flávio</option><option value="gasto">Gasto pago pelo caixa</option></select></div>
+        <div class="nv-dupla"><div class="nv-c"><label>Valor (R$)</label><input type="text" inputmode="decimal" id="rd-am-valor" placeholder="0,00"></div><div class="nv-c"><label>Data</label><input type="date" id="rd-am-data" value="${hojeISOEst()}"></div></div>
+        <div class="nv-c"><label>Motivo</label><input type="text" id="rd-am-motivo" placeholder="Ex.: pagamento extra"></div>`, `${nvCanc('rd-modal-fech')}<button type="button" class="nv-b1" onclick="window.rdFechSalvarLancamentoManual()">Lançar</button>`);
+};
+window.rdRegistrarFechamento = async function() {
+    if (!window.__fech) await fechCarregar(); if (window.__fechSub === 'hist') window.rdFechSub('mes');
+    const k = window.__fechMes || (window.__fechMes = fechChave(new Date())), c = fechCalcular(k), [a, me] = k.split('-').map(Number), ult = new Date(a, me, 0), hj = new Date(); hj.setHours(0, 0, 0, 0); const cedo = hj < ult, li = (r, v, x = '') => `<div class="nv-rl ${x}"><span>${r}</span><b>${v}</b></div>`, su = (r, v) => `<div class="nv-rs"><span>${r}</span><b>${v}</b></div>`;
+    window.__nvReg = k; const ps = ['arabela', 'flavio'].map(p => li(FECH_PESSOAS[p], rdBRL(c.recebe[p])) + su('Reembolso dos gastos que pagou', rdBRL(c.gPor[p])) + su(`Lucro (${(Number(c.div[p]) || 0).toLocaleString('pt-BR')}%)`, rdBRL(c.parte[p]))).join('');
+    nvJan('rd-modal-fech', 'Registrar fechamento', 460, `<div class="nv-sx"><div class="nv-sx-t"><span>${nvEsc(fechNomeMes(k))}</span></div>${li('Vendas', rdBRL(c.vendas - c.taxas))}${li('Gastos', `− ${rdBRL(c.gastos)}`, 'r')}${li(c.resultado < 0 ? 'Prejuízo' : 'Lucro', `${c.resultado < 0 ? '− ' : ''}${rdBRL(Math.abs(c.resultado))}`, c.resultado < 0 ? 'r' : 'g')}</div>
+        <div class="nv-sx"><div class="nv-sx-t"><span>Quem recebe</span></div>${ps}${li('Caixa', rdBRL(c.entra - c.sai))}</div>${cedo ? `<div class="nv-av a">O fechamento de ${nvEsc(fechNomeMes(k).split(' ')[0].toLowerCase())} só pode ser registrado a partir de ${String(ult.getDate()).padStart(2, '0')}/${String(me).padStart(2, '0')}, último dia do mês.</div>` : ''}`,
+        `${nvCanc('rd-modal-fech')}<button type="button" class="nv-b1" ${cedo ? 'disabled' : ''} onclick="window.nvRegistrar()">Registrar</button>`);
+};
+window.nvRegistrar = async function() {
+    const k = window.__nvReg, c = fechCalcular(k); if (Math.abs(['caixa', 'arabela', 'flavio'].reduce((s, p) => s + (Number(c.div[p]) || 0), 0) - 100) > 0.01) return window.showToast('A divisão do lucro precisa somar 100%.', true);
+    try { await fechSalvar({ meses: { ...window.__fech.meses, [k]: { vendas: c.vendas, taxas: c.taxas, gastos: c.gastos, resultado: c.resultado, divisao: { ...c.div }, recebe: c.recebe, entra: c.entra, sai: c.sai, liquidoCaixa: c.liquidoCaixa, pedidos: c.n, registradoEm: Date.now() } } }); window.closeModal('rd-modal-fech'); window.showToast('Fechamento registrado!'); window.rdRenderFechamento(); } catch (e) {}
+};
+const nvN = s => parseFloat(String(s || '0').replace(/\./g, '').replace(',', '.')) || 0, nvM = v => (Number(v) || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const nvPct = (a, b) => b > 0 ? `${nvM(Math.trunc(a / b * 1e4 + 1e-6) / 100)}%` : '0,00%', nvLiq = r => (Number(r.vendas) || 0) - (Number(r.taxas) || 0);
+window.nvEditarFech = function(k) {
+    const r = window.__fech.meses[k], P = ['arabela', 'flavio', 'caixa']; if (!r) return;
+    nvJan('rd-modal-fech', 'Editar fechamento', 460, `<div class="nv-ef-t"><b>${nvEsc(fechNomeMes(k))}</b><small>${r.pedidos != null ? `${r.pedidos} ${r.pedidos === 1 ? 'pedido' : 'pedidos'}` : ''}</small></div><div class="nv-dupla"><div class="nv-c"><label>Vendas (R$)</label><input type="text" inputmode="decimal" id="nv-ef-v" value="${nvM(nvLiq(r))}" oninput="window.nvEfConta()"></div><div class="nv-c"><label>Gastos (R$)</label><input type="text" inputmode="decimal" id="nv-ef-g" value="${nvM(r.gastos)}" oninput="window.nvEfConta()"></div></div>
+        <div class="nv-ef-l"></div><div class="nv-sx"><div class="nv-sx-t"><span>Quem recebe</span></div>${P.map(p => `<div class="nv-ef-p"><span>${FECH_PESSOAS[p]}</span><input type="text" inputmode="decimal" id="nv-ef-${p}" aria-label="Porcentagem: ${FECH_PESSOAS[p]}" value="${String(r.divisao?.[p] ?? 0).replace('.', ',')}" oninput="window.nvEfConta()"><i>%</i><b></b></div>`).join('')}</div><div class="nv-av r" hidden></div>`, `${nvCanc('rd-modal-fech')}<button type="button" class="nv-b1" onclick="window.nvEfSalvar('${k}')">Salvar</button>`);
+    window.nvEfConta();
+};
+window.nvEfConta = function() {
+    const m = nvId('rd-modal-fech'), l = nvN(nvId('nv-ef-v').value) - nvN(nvId('nv-ef-g').value), v = nvN(nvId('nv-ef-v').value), P = ['arabela', 'flavio', 'caixa'], d = P.map(p => nvN(nvId(`nv-ef-${p}`).value)), s = d.reduce((a, b) => a + b, 0);
+    const x = m.querySelector('.nv-ef-l'); x.className = `nv-ef-l ${l < 0 ? 'neg' : ''}`; x.innerHTML = `<span>${l < 0 ? 'Prejuízo' : `Lucro ${nvPct(l, v)}`}</span><b>${l < 0 ? '− ' : ''}${rdBRL(Math.abs(l))}</b>`;
+    m.querySelectorAll('.nv-ef-p b').forEach((b, i) => { b.textContent = rdBRL(Math.max(0, l) * d[i] / 100); }); const a = m.querySelector('.nv-av'); a.hidden = Math.abs(s - 100) < 0.01; a.textContent = `A divisão soma ${s.toLocaleString('pt-BR')}%. Precisa dar 100%.`; m.querySelector('.nv-b1').disabled = !a.hidden;
+};
+window.nvEfSalvar = async function(k) {
+    const r = window.__fech.meses[k], tx = Number(r.taxas) || 0, v = nvN(nvId('nv-ef-v').value) + tx, g = nvN(nvId('nv-ef-g').value), res = v - tx - g, div = { caixa: nvN(nvId('nv-ef-caixa').value), arabela: nvN(nvId('nv-ef-arabela').value), flavio: nvN(nvId('nv-ef-flavio').value) };
+    const ant = p => Math.max(0, Number(r.resultado) || 0) * (Number(r.divisao?.[p]) || 0) / 100, nov = p => Math.max(0, res) * div[p] / 100, dif = p => nov(p) - ant(p);
+    const n = { ...r, vendas: v, gastos: g, resultado: res, divisao: div, recebe: { arabela: (Number(r.recebe?.arabela) || 0) + dif('arabela'), flavio: (Number(r.recebe?.flavio) || 0) + dif('flavio') }, entra: nov('caixa'), liquidoCaixa: (Number(r.liquidoCaixa) || 0) + dif('caixa'), editadoEm: Date.now() };
+    try { await fechSalvar({ meses: { ...window.__fech.meses, [k]: n } }); window.closeModal('rd-modal-fech'); window.showToast('Fechamento atualizado!'); window.rdRenderFechamento(); } catch (e) {}
+};
+rdFechHistorico = function(box) {
+    const f = window.__fech, ks = Object.keys(f.meses || {}).sort().reverse(); if (!ks.length) { box.innerHTML = '<p class="nv-vazio">Nenhum mês fechado ainda.</p>'; return; }
+    const gr = [...ks].reverse().slice(-(window.innerWidth <= 1100 ? 5 : 6)), max = Math.max(1, ...gr.flatMap(k => [nvLiq(f.meses[k]), Number(f.meses[k].gastos) || 0, Math.abs(Number(f.meses[k].resultado) || 0)])), H = window.innerWidth <= 1100 ? 150 : 200;
+    const bar = (v, c) => `<div><span>R$ <br>${v < 0 ? '−' : ''}${nvM(Math.abs(v))}</span><i class="${c}" style="height:${Math.max(3, Math.round(Math.abs(v) / max * H))}px"></i></div>`, div = (r, p) => p === 'caixa' ? (r.entra ?? Math.max(0, r.resultado) * (Number(r.divisao?.caixa) || 0) / 100) : r.recebe?.[p];
+    const cel = (t, v, s = '', c = '') => `<div data-r="${t}" class="${c}"><span>${v}</span>${s ? `<small>${s}</small>` : ''}</div>`;
+    box.innerHTML = `<section class="nv-fq nv-evo"><div class="nv-evo-t"><h3>Evolução</h3><p><span><i class="v"></i>Vendas</span><span><i class="g"></i>Gastos</span><span><i class="l"></i>Lucro</span></p></div><div class="nv-evo-g" style="grid-template-columns:repeat(${gr.length},minmax(0,1fr))">${gr.map(k => { const r = f.meses[k]; return `<div class="nv-evo-m"><div>${bar(nvLiq(r), 'v')}${bar(Number(r.gastos) || 0, 'g')}${bar(Number(r.resultado) || 0, 'l')}</div><b>${fechCurto(k).split('/')[0]}</b></div>`; }).join('')}</div></section>
+        <section class="nv-tab nv-junta nv-fh"><div class="nv-th nv-fh-g"><span>Mês</span><span>Vendas</span><span>Gastos</span><span>Lucro</span><span>Arabela</span><span>Flávio</span><span>Caixa</span><span>Ações</span></div>${ks.map(k => { const r = f.meses[k], d = p => `${(Number(r.divisao?.[p]) || 0).toLocaleString('pt-BR')}%`; return `<div class="nv-fh-g nv-jl"><div><b>${fechCurto(k)}</b>${r.pedidos != null ? `<small>${r.pedidos} ${r.pedidos === 1 ? 'pedido' : 'pedidos'}</small>` : ''}</div>${cel('Vendas', rdBRL(nvLiq(r)))}${cel('Gastos', rdBRL(r.gastos))}${cel('Lucro', `${r.resultado < 0 ? '− ' : ''}${rdBRL(Math.abs(r.resultado))}`, nvPct(r.resultado, nvLiq(r)), r.resultado < 0 ? 'lu neg' : 'lu')}${cel('Arabela', rdBRL(div(r, 'arabela')), d('arabela'))}${cel('Flávio', rdBRL(div(r, 'flavio')), d('flavio'))}${cel('Caixa', rdBRL(div(r, 'caixa')), d('caixa'))}<div class="rd-acts"><button type="button" class="rd-ib ed" title="Editar" aria-label="Editar" onclick="window.nvEditarFech('${k}')">${nvIc('pen')}</button><button type="button" class="rd-ib del" title="Excluir" aria-label="Excluir" onclick="window.rdFechExcluirRegistro('${k}')">${nvIc('trash')}</button></div></div>`; }).join('')}</section>`;
+};
+// ---------- Novo cliente / editar cliente ----------
+(function() {
+    ['rdNovoCliente', 'rdEditarCliente'].forEach(fn => { const o = window[fn]; if (!o) return; window[fn] = function() { const r = o.apply(this, arguments); document.querySelectorAll('.rd-cli-novo').forEach(m => { if (m.dataset.nv) return; m.dataset.nv = 1; m.classList.add('nv-mod'); m.style.cssText = '--w:440px'; const b = m.querySelector('.modal-body'), ac = m.querySelector('.rd-cli-novo-acoes'); [...b.querySelectorAll(':scope > label')].forEach(l => { const i = l.nextElementSibling; if (!i || !/INPUT/.test(i.tagName)) return; const d = nvEl('nv-c'); l.before(d); l.className = ''; d.append(l, i); }); b.classList.add('nv-jan-b', 'nv-largo'); if (ac) { ac.className = 'nv-jan-r'; [...ac.children].forEach((x, i, t) => { x.className = i === t.length - 1 ? 'nv-b1' : 'nv-b2'; }); m.append(ac); } }); return r; }; });
+})();
+
+window.nvCardAviso = function(p, v) { const s = nvId(`${p}-cardapio`); if (!s) return; const cs = window.__cardapios || []; s.innerHTML = cs.map(c => `<option value="${c.id}">${nvEsc(rdNomeCardCurto(c))}</option>`).join(''); s.value = v || 'padrao'; s.closest('.nv-c').hidden = cs.length < 2; };
+(function() { const o = window.openModal; window.openModal = function(id) { if (id === 'modal-add-aviso') window.nvCardAviso('aa', window.__nvAC || 'padrao'); return o.apply(this, arguments); }; })();
+
+// ---------- Lançar gastos ----------
+(function() {
+    const m = nvId('modal-gastos-lote'); if (!m) return; const mc = m.querySelector('.modal-content'), h = m.querySelector('.modal-header'), bd = m.querySelector('.modal-body'); mc.classList.add('nv-mod', 'nv-lote'); mc.style.cssText = '--w:1500px';
+    const imp = document.createElement('button'); imp.type = 'button'; imp.className = 'nv-imp'; imp.innerHTML = `${nvIc('expand')}<span>Importar nota</span>`; imp.onclick = () => window.rdNotaJanela(); h.querySelector('.close-modal').before(imp);
+    nvId('gasto-lote-nota-unica').setAttribute('placeholder', 'Cole o link da nota fiscal');
+    const arruma = () => {
+        const rod = bd.querySelector('.rd-gl-rodape'); if (!rod || rod.dataset.nv) return; rod.dataset.nv = 1; const [ad, sv] = [rod.querySelector('.gastos-lote-add-linha-btn'), rod.querySelector('.btn-primary')];
+        ad.className = 'nv-tracejado nv-ad'; ad.removeAttribute('style'); rod.before(ad); sv.className = 'nv-b1'; sv.removeAttribute('style'); sv.textContent = 'Salvar todos';
+        const c = document.createElement('button'); c.type = 'button'; c.className = 'nv-b2'; c.textContent = 'Cancelar'; c.onclick = () => window.closeModal('modal-gastos-lote'); sv.parentElement.removeAttribute('style'); sv.parentElement.className = 'nv-lo-r'; sv.before(c);
+        const cx = nvEl('nv-lo-b'); [...bd.childNodes].filter(n => n !== rod).forEach(n => cx.append(n)); bd.prepend(cx);
+    };
+    const tot = () => { arruma(); m.querySelectorAll('.gasto-lote-total').forEach(i => { let s = i.nextElementSibling; if (!s) { s = document.createElement('b'); s.className = 'nv-lo-t'; i.after(s); } s.textContent = rdBRL(Number(i.value) || 0); }); const p = nvId('gasto-lote-total-linhas'); if (p) p.textContent = p.textContent.replace(/[()]/g, ''); };
+    ['atualizarTotalGastoLote', 'definirQtdLinhasGastoLote', 'adicionarLinhaGastoLote', 'removerLinhaGastoLote', 'abrirModalGastosLote'].forEach(f => { const o = window[f]; window[f] = function() { const r = o.apply(this, arguments); tot(); return r; }; });
+    new MutationObserver(tot).observe(nvId('gastos-lote-rows'), { childList: true });
+})();
+
+// ---------- Menu Mais (celular): lista por grupo, na tela toda ----------
+(function() {
+    const m = nvId('rd-mais'); if (!m) return; const cx = nvEl('nv-mais'); m.querySelector('.rd-sheet').append(cx);
+    const G = [['Dia a dia', ['t-pedidos', 't-orcamentos', 't-clientes', 't-estoque-prod']], ['Catálogo', ['t-prods', 't-cupons', 't-avisos']], ['Loja', ['t-horarios', 't-tema']], ['Financeiro', ['t-gastos', 't-fechamento']]];
+    const pinta = () => {
+        const barra = new Set([...document.querySelectorAll('#rd-bnav [data-tab]')].map(a => a.dataset.tab));
+        cx.innerHTML = G.map(([t, L]) => { const l = L.filter(x => !barra.has(x)).map(x => { const a = m.querySelector(`.rd-mais-grade a[data-tab="${x}"]`); if (!a) return ''; const n = a.querySelector('.rd-n')?.textContent || ''; return `<button type="button" onclick="window.rdIr('${x}')"><i class="${a.querySelector('i').className}"></i><span>${a.lastChild.textContent.trim()}</span>${+n ? `<b>${n}</b>` : ''}</button>`; }).join(''); return l ? `<section><h3>${t}</h3>${l}</section>` : ''; }).join('') + `<button type="button" class="sair" onclick="window.fazerLogout()">${nvIc('right-from-bracket')}<span>Sair</span></button>`;
+    };
+    const o = window.rdMais; window.rdMais = function(a) { const cel = window.innerWidth <= 640; if (a && cel) { pinta(); window.scrollTo(0, 0); } const r = o.apply(this, arguments); document.body.classList.toggle('nv-mais-ab', !!a && cel); if (a && cel) document.querySelectorAll('#rd-bnav .rd-blink').forEach((x, i, L) => x.classList.toggle('active', i === L.length - 1)); return r; };
+    const ir = window.rdIr; window.rdIr = function() { document.body.classList.remove('nv-mais-ab'); return ir.apply(this, arguments); };
+})();
