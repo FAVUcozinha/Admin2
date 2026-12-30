@@ -2519,3 +2519,16 @@ html:is(:root,#dA#dB#dC#dD#dE#dF#dG#dH#dI) body.rd #modal-nv-lanc input + .est-n
 @media (max-width:640px){
 html:is(:root,#dA#dB#dC#dD#dE#dF#dG#dH#dI) body.rd #modal-nv-emb .modal-body > .est-bts:last-child{bottom:0!important;padding-top:12px!important;box-shadow:0 26px 0 #FFF8EE!important}
 }
+html:is(:root,#dA#dB#dC#dD#dE#dF#dG#dH#dI) body.rd .nv-cg{border-top:1px solid rgba(29,40,20,.1)!important}
+html:is(:root,#dA#dB#dC#dD#dE#dF#dG#dH#dI) body.rd .nv-cg:first-child{border-top:0!important}
+html:is(:root,#dA#dB#dC#dD#dE#dF#dG#dH#dI) body.rd .nv-cg-t{display:flex!important;align-items:center!important;gap:10px!important;min-height:48px!important}
+html:is(:root,#dA#dB#dC#dD#dE#dF#dG#dH#dI) body.rd .nv-cg input[type=checkbox]{width:20px!important;height:20px!important;min-height:0!important;flex:none!important;margin:0!important;accent-color:#1D2814!important}
+html:is(:root,#dA#dB#dC#dD#dE#dF#dG#dH#dI) body.rd .nv-cg-t button{flex:1!important;min-width:0!important;display:flex!important;align-items:center!important;gap:10px!important;min-height:48px!important;padding:0!important;margin:0!important;border:0!important;background:none!important;box-shadow:none!important;font:600 15px/1.3 var(--rd-ui)!important;color:#1D2814!important;text-align:left!important;cursor:pointer!important}
+html:is(:root,#dA#dB#dC#dD#dE#dF#dG#dH#dI) body.rd .nv-cg-t button:disabled{cursor:default!important;color:#6B6E5C!important}
+html:is(:root,#dA#dB#dC#dD#dE#dF#dG#dH#dI) body.rd .nv-cg-t button span{flex:1!important;min-width:0!important;overflow-wrap:anywhere!important}
+html:is(:root,#dA#dB#dC#dD#dE#dF#dG#dH#dI) body.rd .nv-cg-t button small{flex:none!important;font:500 12.5px var(--rd-ui)!important;color:#6B6E5C!important}
+html:is(:root,#dA#dB#dC#dD#dE#dF#dG#dH#dI) body.rd .nv-cg.on .nv-cg-t button small{color:#1E5A35!important;font-weight:700!important}
+html:is(:root,#dA#dB#dC#dD#dE#dF#dG#dH#dI) body.rd .nv-cg-t button i{font-size:12px!important;color:#5C5F4E!important}
+html:is(:root,#dA#dB#dC#dD#dE#dF#dG#dH#dI) body.rd .nv-cg-l{padding:0 0 8px 30px!important}
+html:is(:root,#dA#dB#dC#dD#dE#dF#dG#dH#dI) body.rd .nv-cg-l .nv-sx-i:first-child{border-top:0!important}
+html:is(:root,#dA#dB#dC#dD#dE#dF#dG#dH#dI) body.rd .nv-cp-sep{display:inline!important;width:auto!important;height:auto!important;min-height:0!important;margin:0!important;padding:0!important;border:0!important;background:none!important;box-shadow:none!important;font:600 12px var(--rd-ui)!important;color:#8C3B22!important;text-decoration:underline!important;cursor:pointer!important}

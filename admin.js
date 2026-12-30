@@ -22155,9 +22155,12 @@ function nvGrupoCat(cat) {
     if (/doce|brigad|bombo|festa/.test(n)) return 'Doces';
     return baseNomeCategoria(cat || '') || 'Outros';
 }
+// "Bolo - P" no cadastro e "Bolo | P" no pedido são o mesmo item.
+const nvChaveItem = n => normEst(n).replace(/\s*[|–—-]\s*/g, ' ').trim();
 const nvLimite = (emb, i) => {
     const L = emb.comporta || [];
-    const it = L.find(c => c.t === 'item' && normEst(c.n) === normEst(i.n)) || L.find(c => c.t === 'item' && normEst(c.n) === normEst(String(i.n).split(/\s*[|–-]\s*/)[0]));
+    const k = nvChaveItem(i.n), k0 = nvChaveItem(String(i.n).split(/\s*\|\s*|\s+[–-]\s+/)[0]);
+    const it = L.find(c => c.t === 'item' && (nvChaveItem(c.n) === k || (i.atual && nvChaveItem(c.n) === nvChaveItem(i.atual)))) || L.find(c => c.t === 'item' && nvChaveItem(c.n) === k0);
     const x = it || L.find(c => c.t !== 'item' && (i.cats || []).includes(normEst(c.n)));
     return x ? Number(x.q) || 0 : 0;
 };
@@ -22182,7 +22185,7 @@ function nvItensPedido(p) {
         const prod = allProducts.find(x => x.id === l.produtoId);
         const cs = (prod ? catsDoProduto(prod) : [cat[normEst(l.nome)]]).filter(Boolean).map(baseNomeCategoria), c = cs[0] || '';
         const n = l.tamanho && !normEst(l.nome).includes(normEst(l.tamanho)) ? `${l.nome} | ${l.tamanho}` : l.nome;
-        const o = m.get(normEst(n)); if (o) o.u += l.qtd; else m.set(normEst(n), { n, u: l.qtd, cats: cs.map(normEst), g: nvGrupoCat(c) });
+        const o = m.get(normEst(n)); if (o) o.u += l.qtd; else m.set(normEst(n), { n, atual: prod ? nomeProdutoEst(prod) : '', u: l.qtd, cats: cs.map(normEst), g: nvGrupoCat(c) });
     });
     return [...m.values()];
 }
@@ -22394,24 +22397,72 @@ function nvPintarEmb() {
         <div><label>Nome</label><input type="text" id="nv-e-nome" value="${nvEsc(f.nome)}" placeholder="Ex.: DS4">${f.foto ? '<button type="button" class="nv-lk" onclick="window.nvTirarFotoEmb()">Tirar foto</button>' : ''}</div></div>
         <label class="nv-ck"><input type="checkbox" id="nv-e-pc" ${f.porCaixa ? 'checked' : ''} onchange="window.nvEmbMuda()"><span>Usa 1 em cada caixa fechada (ex.: adesivo)</span></label>
         ${f.porCaixa ? '' : `<p class="nv-st">Medidas (cm)</p><div class="nv-3"><div><label>Altura</label><input type="text" inputmode="decimal" id="nv-e-a" value="${nvEsc(f.a)}" placeholder="cm"></div><div><label>Largura</label><input type="text" inputmode="decimal" id="nv-e-l" value="${nvEsc(f.l)}" placeholder="cm"></div><div><label>Comprimento</label><input type="text" inputmode="decimal" id="nv-e-c" value="${nvEsc(f.c)}" placeholder="cm"></div></div>
-        <div class="nv-cps"><div class="nv-cps-t"><p class="nv-st">Quantos comporta</p>${f.comporta.length ? `<small>${f.comporta.length} ${f.comporta.length === 1 ? 'escolhido' : 'escolhidos'}</small>` : ''}</div>
-        <button type="button" class="nv-tracejado nv-cp-esc" onclick="window.nvCpEscolher()">${nvIc('plus')} Escolher itens e categorias</button>
-        ${f.comporta.map((c, i) => `<div class="nv-cp"><span class="n">${nvEsc(c.n)}${c.t === 'item' ? '' : '<small>Categoria</small>'}</span><input type="text" inputmode="numeric" aria-label="Quantos cabem: ${nvEsc(c.n)}" value="${nvEsc(c.q)}" placeholder="0" onkeydown="if (event.key === 'Enter') { event.preventDefault(); const L = [...document.querySelectorAll('#modal-nv-emb .nv-cp input')]; (L[L.indexOf(this) + 1] || document.getElementById('nv-e-q')).select(); }"><span>un</span><button type="button" class="rd-ib del" title="Tirar" aria-label="Tirar ${nvEsc(c.n)}" onclick="window.nvCpTira(${i})">${nvIc('xmark')}</button></div>`).join('')}</div>`}
+        <div class="nv-cps"><div class="nv-cps-t"><p class="nv-st">Quantos comporta</p>${f.comporta.length ? `<small>${f.comporta.length} ${f.comporta.length === 1 ? 'linha' : 'linhas'}</small>` : ''}</div>
+        <button type="button" class="nv-tracejado nv-cp-esc" onclick="window.nvCpEscolher()">${nvIc('plus')} Escolher por categoria</button>
+        ${f.comporta.map((c, i) => `<div class="nv-cp"><span class="n">${nvEsc(c.n)}${c.t === 'item' ? '' : `<small>Categoria inteira · <button type="button" class="nv-cp-sep" onclick="window.nvCpSeparar(${i})">separar por item</button></small>`}</span><input type="text" inputmode="numeric" aria-label="Quantos cabem: ${nvEsc(c.n)}" value="${nvEsc(c.q)}" placeholder="0" onkeydown="if (event.key === 'Enter') { event.preventDefault(); const L = [...document.querySelectorAll('#modal-nv-emb .nv-cp input')]; (L[L.indexOf(this) + 1] || document.getElementById('nv-e-q')).select(); }"><span>un</span><button type="button" class="rd-ib del" title="Tirar" aria-label="Tirar ${nvEsc(c.n)}" onclick="window.nvCpTira(${i})">${nvIc('xmark')}</button></div>`).join('')}</div>`}
         <label>Quantas temos</label><input type="text" inputmode="numeric" id="nv-e-q" value="${nvEsc(f.qtd)}" placeholder="0">
         <div class="est-bts"><button type="button" class="btn btn-outline" onclick="window.closeModal('modal-nv-emb')">Cancelar</button><button type="button" class="btn btn-primary" onclick="window.nvSalvarEmb()">Salvar</button></div>`, 520);
     const cp = document.querySelector('#modal-nv-emb .modal-body'); if (cp) cp.scrollTop = rol;
 }
 window.nvEmbMuda = () => { nvLerEmb(); nvPintarEmb(); };
-// Marca vários de uma vez; quem já estava na lista mantém a quantidade.
+// Escolha por categoria: a categoria inteira, só alguns itens dela ou nenhum. Entra com 1; quem já estava mantém a quantidade.
+function nvCompGrupos() {
+    const az = (a, b) => a.localeCompare(b, 'pt-BR'), G = new Map([...new Set(orderedCategoriesList().map(c => baseNomeCategoria(c.nome)))].map(n => [n, { n, k: `cat::${n}`, its: [] }])), porId = new Map(allProducts.map(p => [p.id, p])), sem = { n: 'Sem categoria', k: '', its: [] };
+    gruposCardapioEst().sort((a, b) => az(a.nome, b.nome)).forEach(g => {
+        const cs = [...new Set(g.pids.flatMap(id => catsDoProduto(porId.get(id))).map(baseNomeCategoria))].filter(c => G.has(c));
+        (cs.length ? cs.map(c => G.get(c)) : [sem]).forEach(o => o.its.push({ n: g.nome, k: `item::${g.nome}` }));
+    });
+    return [...[...G.values()].sort((a, b) => az(a.n, b.n)), ...(sem.its.length ? [sem] : [])];
+}
+const nvCompK = c => `${c.t === 'item' ? 'item' : 'cat'}::${c.n}`;
 window.nvCpEscolher = () => {
-    nvLerEmb(); const f = window.__nvEmb, k = c => `${c.t === 'item' ? 'item' : 'cat'}::${c.n}`, az = (a, b) => a.nome.localeCompare(b.nome, 'pt-BR');
-    const cats = [...new Set(orderedCategoriesList().map(c => baseNomeCategoria(c.nome)))].map(n => ({ k: `cat::${n}`, nome: n, sub: 'Categoria' })).sort(az);
-    const itens = gruposCardapioEst().map(g => ({ k: `item::${g.nome}`, nome: g.nome, sub: [...new Set((g.docs || []).flatMap(p => catsDoProduto(p)).map(baseNomeCategoria))].join(', ') })).sort(az);
-    const L = [...cats, ...itens], tem = new Set(L.map(x => x.k)); f.comporta.forEach(c => { if (c.n && !tem.has(k(c))) L.push({ k: k(c), nome: c.n, sub: 'Fora do cardápio' }); });
-    window.rdSeletor({ titulo: 'Quantos comporta', busca: 'item ou categoria', rotulo: 'Itens e categorias', todos: true, itens: L, marcados: f.comporta.filter(c => c.n).map(k), aoAplicar: S => {
-        const ja = new Map(f.comporta.map(c => [k(c), c])); f.comporta = L.filter(x => S.has(x.k)).map(x => ja.get(x.k) || { t: x.k.split('::')[0], n: x.k.slice(x.k.indexOf('::') + 2), q: '' });
-        nvPintarEmb(); setTimeout(() => [...document.querySelectorAll('#modal-nv-emb .nv-cp input')].find(i => !i.value)?.focus(), 80);
-    } });
+    nvLerEmb(); const f = window.__nvEmb, gs = nvCompGrupos(), K = new Map(gs.flatMap(g => [g, ...g.its]).filter(x => x.k).map(x => [x.k.slice(0, 5) + nvChaveItem(x.k), x.k]));
+    f.comporta.forEach(c => { const k = K.get(nvCompK(c).slice(0, 5) + nvChaveItem(nvCompK(c))); if (k) c.n = k.slice(k.indexOf('::') + 2); }); // nome escrito de outro jeito
+    const tem = new Set(K.values()), fora = f.comporta.filter(c => c.n && !tem.has(nvCompK(c)));
+    if (fora.length) gs.push({ n: 'Fora do cardápio', k: '', its: fora.map(c => ({ n: c.n, k: nvCompK(c) })) });
+    window.__nvComp = { gs, S: new Set(f.comporta.filter(c => c.n).map(nvCompK)), ab: new Set(), q: '' };
+    nvJan('nv-modal-comp', 'Quantos comporta', 480, `<input type="search" class="nv-busca" id="nv-comp-q" placeholder="Buscar categoria ou item..." oninput="window.__nvComp.q=this.value; window.nvCompPintar()"><div class="nv-sx"><div class="nv-sx-t"><span>Categorias</span><small id="nv-comp-n"></small></div><div id="nv-comp-l" class="nv-sx-l"></div></div>`,
+        `<button type="button" class="nv-b2" onclick="window.closeModal('nv-modal-comp')">Cancelar</button><button type="button" class="nv-b1" onclick="window.nvCompSalvar()">Salvar</button>`);
+    const m = document.getElementById('nv-modal-comp'); document.body.appendChild(m); window.openModal('nv-modal-comp'); window.nvCompPintar();
+};
+const nvCompOn = k => { const { gs, S } = window.__nvComp; return S.has(k) || gs.some(g => g.k && S.has(g.k) && g.its.some(i => i.k === k)); };
+window.nvCompPintar = () => {
+    const c = window.__nvComp, q = normEst(c.q), box = document.getElementById('nv-comp-l');
+    box.innerHTML = c.gs.map((g, gi) => {
+        const its = !q || normEst(g.n).includes(q) ? g.its : g.its.filter(i => normEst(i.n).includes(q)); if (q && !its.length && !normEst(g.n).includes(q)) return '';
+        const n = g.its.filter(i => nvCompOn(i.k)).length, toda = !!g.k && c.S.has(g.k), on = toda || (n > 0 && n === g.its.length), ab = c.ab.has(gi) || (q && its.length < g.its.length);
+        return `<div class="nv-cg ${n || toda ? 'on' : ''}"><div class="nv-cg-t"><input type="checkbox" aria-label="${nvEsc(g.n)}: categoria inteira" ${on ? 'checked' : ''} ${!on && n ? 'data-meio="1"' : ''} onchange="window.nvCompCat(${gi})"><button type="button" aria-expanded="${!!ab}" ${g.its.length ? '' : 'disabled'} onclick="window.nvCompAbre(${gi})"><span>${nvEsc(g.n)}</span><small>${!g.its.length ? (toda ? 'Categoria inteira' : 'Sem itens') : toda ? 'Categoria inteira' : n ? `${n} de ${g.its.length}` : `${g.its.length} ${g.its.length === 1 ? 'item' : 'itens'}`}</small>${g.its.length ? nvIc(ab ? 'chevron-up' : 'chevron-down') : ''}</button></div>
+            ${ab ? `<div class="nv-cg-l">${its.map(i => { const v = nvCompOn(i.k); return `<label class="nv-sx-i ${v ? 'on' : ''}"><input type="checkbox" ${v ? 'checked' : ''} onchange="window.nvCompItem(${gi},${g.its.indexOf(i)})"><span>${nvEsc(i.n)}</span></label>`; }).join('')}</div>` : ''}</div>`;
+    }).join('') || '<small class="nv-det-z">Nada encontrado.</small>';
+    box.querySelectorAll('[data-meio]').forEach(i => { i.indeterminate = true; });
+    const n = new Set(c.gs.flatMap(g => g.its).filter(i => nvCompOn(i.k)).map(i => i.k)).size;
+    document.getElementById('nv-comp-n').textContent = `${n} ${n === 1 ? 'item marcado' : 'itens marcados'}`;
+};
+window.nvCompAbre = gi => { const a = window.__nvComp.ab; a.has(gi) ? a.delete(gi) : a.add(gi); window.nvCompPintar(); };
+// Solta a categoria inteira: os itens dela passam a valer um a um.
+const nvCompSoltar = (g, menos) => { const { S } = window.__nvComp; S.delete(g.k); g.its.forEach(i => { if (i.k !== menos) S.add(i.k); }); };
+window.nvCompCat = gi => {
+    const { gs, S } = window.__nvComp, g = gs[gi], tudo = g.k && S.has(g.k) || (g.its.length && g.its.every(i => nvCompOn(i.k)));
+    if (tudo) { S.delete(g.k); g.its.forEach(i => { if (nvCompOn(i.k)) gs.filter(o => o !== g && o.k && S.has(o.k) && o.its.some(x => x.k === i.k)).forEach(o => nvCompSoltar(o)); S.delete(i.k); }); }
+    else { g.its.forEach(i => g.k ? S.delete(i.k) : S.add(i.k)); if (g.k) S.add(g.k); }
+    window.nvCompPintar();
+};
+window.nvCompItem = (gi, ii) => {
+    const { gs, S } = window.__nvComp, k = gs[gi].its[ii].k;
+    if (!nvCompOn(k)) S.add(k); else { gs.filter(o => o.k && S.has(o.k) && o.its.some(x => x.k === k)).forEach(o => nvCompSoltar(o, k)); S.delete(k); }
+    window.nvCompPintar();
+};
+window.nvCompSalvar = () => {
+    const { gs, S } = window.__nvComp, f = window.__nvEmb, ja = new Map(f.comporta.map(c => [nvCompK(c), c])), L = [], pos = new Set();
+    const por = (k, n, g) => { if (!S.has(k) || pos.has(k)) return; pos.add(k); const de = !ja.has(k) && gs.find(o => o.k && ja.has(o.k) && o.its.some(i => i.k === k)); L.push(ja.get(k) || { t: k.slice(0, k.indexOf('::')), n, q: String((de && ja.get(de.k).q) || 1) }); };
+    gs.forEach(g => { if (g.k) por(g.k, g.n); }); gs.forEach(g => g.its.forEach(i => por(i.k, i.n)));
+    f.comporta = L; window.closeModal('nv-modal-comp'); nvPintarEmb();
+};
+// Quantidades diferentes dentro da mesma categoria: troca a linha da categoria pelas linhas dos itens dela.
+window.nvCpSeparar = i => {
+    nvLerEmb(); const f = window.__nvEmb, c = f.comporta[i], g = nvCompGrupos().find(x => normEst(x.n) === normEst(c.n)); if (!g?.its.length) return window.showToast('Esta categoria não tem itens.', true);
+    const tem = new Set(f.comporta.filter(x => x.t === 'item').map(x => nvChaveItem(x.n)));
+    f.comporta.splice(i, 1, ...g.its.filter(x => !tem.has(nvChaveItem(x.n))).map(x => ({ t: 'item', n: x.n, q: c.q || '1' }))); nvPintarEmb();
 };
 window.nvCpTira = i => { nvLerEmb(); window.__nvEmb.comporta.splice(i, 1); nvPintarEmb(); };
 window.nvTirarFotoEmb = () => { nvLerEmb(); window.__nvEmb.foto = ''; nvPintarEmb(); };
